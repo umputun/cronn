@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"net"
 	"os"
 	"runtime"
 	"syscall"
@@ -12,6 +13,11 @@ import (
 	"github.com/stretchr/testify/require"
 	"gopkg.in/natefinch/lumberjack.v2"
 )
+
+func Test_listenerMultipathTCPOff(t *testing.T) {
+	// regression: go install of a tagged version ignores go.mod godebug lines and left MPTCP on
+	assert.False(t, (&net.ListenConfig{}).MultipathTCP())
+}
 
 func Test_makeHostName(t *testing.T) {
 	opts.Notify.HostName = "test"

@@ -1,3 +1,8 @@
+// keep listeners on plain TCP: Go enables Multipath TCP on Linux listen sockets by default since 1.24,
+// and the demonstrated CVE-2026-98432 exploit goes through MPTCP. set here and not in go.mod, since
+// go install of a tagged version ignores go.mod godebug lines. GODEBUG=multipathtcp=2 restores it.
+//go:debug multipathtcp=0
+
 package main
 
 import (

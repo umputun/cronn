@@ -17,14 +17,14 @@
 {{if not .Found}}
 {{else if .Job.IsRunning}}
 {{if .StopEnabled}}
-<button type="button" class="btn danger" id="stop-run"
+<button type="button" class="btn danger" id="stop-run" title="Stop this run (s)"
         hx-get="{{url (printf "/api/jobs/%s/stop-form" .Job.ID)}}{{if .StopStart}}?start={{.StopStart}}{{end}}"
         hx-target="#dialog-slot" hx-swap="innerHTML">{{template "icon-stop"}} Stop</button>
 {{end}}
 {{else if not .Job.Enabled}}
 <span class="runnote">Enable the schedule to run this job</span>
 {{else if not .ManualDisabled}}
-<button type="submit" class="btn pri" id="run-now">{{template "icon-play"}} <span class="lbl">Run now</span></button>
+<button type="submit" class="btn pri" id="run-now" title="Run now (r)">{{template "icon-play"}} <span class="lbl">Run now</span></button>
 {{end}}
 {{end}}
 

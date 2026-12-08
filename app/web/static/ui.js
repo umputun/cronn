@@ -330,6 +330,16 @@ const uiKeys = {
         if (onJob) uiClick(document.getElementById('run-now'));
         else if (uiCursorRow()) uiClick(document.getElementById('run-' + uiCursor));
     },
+    s: function (onJob) {
+        if (onJob) uiClick(document.getElementById('stop-run'));
+        else if (uiCursorRow()) uiClick(document.getElementById('stop-' + uiCursor));
+    },
+    e: function (onJob) {
+        const field = onJob && document.getElementById('cmdin');
+        if (field) field.focus();
+    },
+    c: function (onJob) { if (onJob) uiCopyCommand(); },
+    w: function (onJob) { if (onJob) uiClick(document.getElementById('wrap')); },
     '[': function (onJob) { if (onJob) uiRunStep(-1); },
     ']': function (onJob) { if (onJob) uiRunStep(1); },
     E: function (onJob) { if (onJob) uiClick(document.querySelector('#facts .sw')); },

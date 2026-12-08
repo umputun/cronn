@@ -297,8 +297,8 @@ dialog.cf { border: 1px solid var(--line2); border-radius: 6px; background: var(
 
 /* toasts and tooltips */
 .toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 100; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
-.t { display: flex; align-items: center; gap: 8px; background: var(--text); color: var(--bg); padding: 8px 14px; border-radius: 6px; box-shadow: var(--shadow); font-weight: 500; animation: toast-out .3s ease 4s forwards; white-space: nowrap; }
-.t .dot.fail { box-shadow: none; }
+.toast .t { display: flex; align-items: center; gap: 8px; background: var(--text); color: var(--bg); padding: 8px 14px; border-radius: 6px; box-shadow: var(--shadow); font-weight: 500; animation: toast-out .3s ease 4s forwards; white-space: nowrap; }
+.toast .t .dot.fail { box-shadow: none; }
 @keyframes toast-out { to { opacity: 0; visibility: hidden; } }
 .tip { position: fixed; z-index: 90; background: var(--text); color: var(--bg); font-size: 12px; line-height: 1.4; padding: 6px 9px; border-radius: 4px; pointer-events: none; white-space: nowrap; display: none; box-shadow: var(--shadow); }
 

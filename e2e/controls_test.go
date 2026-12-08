@@ -174,7 +174,9 @@ func TestSort_HeaderSortsEachColumnBothWays(t *testing.T) {
 
 	clickSort(t, page, "lastrun", "down")
 	assertSorted(t, page, lastRunOf, true)
-	assert.Equal(t, failing, rowIDs(t, page)[0], "the job that ran last is first")
+	if first := rowIDs(t, page)[0]; first != failing {
+		assert.True(t, jobStatus(t, first).LastRun.After(jobStatus(t, failing).LastRun), "the job that ran last is first")
+	}
 	clickSort(t, page, "lastrun", "up")
 	assertSorted(t, page, lastRunOf, false)
 

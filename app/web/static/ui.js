@@ -247,7 +247,9 @@ function uiJumpConfirm(item) {
         const el = document.getElementById(id);
         if (el) values[el.name] = el.value;
     });
-    htmx.ajax('POST', item.dataset.confirm, {target: '#dialog-slot', swap: 'innerHTML', values: values});
+    // the wrapper outlives the links a search answer replaces; a newer dialog request aborts this one
+    htmx.ajax('POST', item.dataset.confirm, {source: item.closest('.jump'), target: '#dialog-slot', swap: 'innerHTML', values: values})
+        .catch(function () {});
 }
 
 function uiShowKeys() {
@@ -330,6 +332,16 @@ const uiKeys = {
         if (onJob) uiClick(document.getElementById('run-now'));
         else if (uiCursorRow()) uiClick(document.getElementById('run-' + uiCursor));
     },
+    s: function (onJob) {
+        if (onJob) uiClick(document.getElementById('stop-run'));
+        else if (uiCursorRow()) uiClick(document.getElementById('stop-' + uiCursor));
+    },
+    e: function (onJob) {
+        const field = onJob && document.getElementById('cmdin');
+        if (field) field.focus();
+    },
+    c: function (onJob) { if (onJob) uiCopyCommand(); },
+    w: function (onJob) { if (onJob) uiClick(document.getElementById('wrap')); },
     '[': function (onJob) { if (onJob) uiRunStep(-1); },
     ']': function (onJob) { if (onJob) uiRunStep(1); },
     E: function (onJob) { if (onJob) uiClick(document.querySelector('#facts .sw')); },

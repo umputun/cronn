@@ -123,6 +123,19 @@ func TestLayout_KeyboardFocusRing(t *testing.T) {
 	assert.False(t, focusRingShown(t, page), "a mouse press ends keyboard mode")
 }
 
+func TestLayout_JumpListNamesAreNotToasts(t *testing.T) {
+	// the jump list name span shared the toast class, so names showed as fading toast boxes
+	page := newPageSized(t, 1440, 900)
+	navigateToDashboard(t, page)
+	gotoJob(t, page, jobID(t, page, jobHourly), "")
+	typeJump(t, page, "job")
+
+	style, err := page.Locator("#jdrop a.ji .t").First().Evaluate(
+		`el => { const s = getComputedStyle(el); return s.backgroundColor + '|' + s.animationName }`, nil)
+	require.NoError(t, err)
+	assert.Equal(t, "rgba(0, 0, 0, 0)|none", style)
+}
+
 func TestHTMX_PollingIsConfigured(t *testing.T) {
 	page := newPage(t)
 	navigateToDashboard(t, page)

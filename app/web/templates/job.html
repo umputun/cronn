@@ -3,7 +3,7 @@
 <div class="jp" id="jp" data-job-id="{{.Job.ID}}">
     <div class="jh">
         <div class="jh1">
-            <a class="back" id="back-link" href="{{.IndexLink}}" title="All jobs (Esc)">{{template "icon-back"}}<span class="lbl">All jobs</span></a>
+            <a class="back" id="back-link" href="{{.IndexLink}}" title="All jobs (Esc)" aria-label="All jobs" aria-keyshortcuts="Escape">{{template "icon-back"}}<span class="lbl">All jobs</span><kbd aria-hidden="true">esc</kbd></a>
             <span class="jtitle" id="jtitle">{{template "job-title" .}}</span>
             <span class="sp"></span>
             <span class="pos">
@@ -20,7 +20,7 @@
              hx-on::after-request="uiPollDone(this, event)">{{template "job-facts" .}}</div>
         <form class="runbar{{if .HasTemplates}} dated{{end}}" id="runbar"
               hx-post="{{url (printf "/api/jobs/%s/run-confirm" .Job.ID)}}"
-              hx-target="#dialog-slot" hx-swap="innerHTML">
+              hx-target="#dialog-slot" hx-swap="innerHTML" hx-sync="#dialog-slot:replace">
             {{template "list-state-fields" .}}
             <div class="cmdf">
                 {{if .CommandRows}}

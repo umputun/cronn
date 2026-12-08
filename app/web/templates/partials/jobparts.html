@@ -17,14 +17,14 @@
 {{if not .Found}}
 {{else if .Job.IsRunning}}
 {{if .StopEnabled}}
-<button type="button" class="btn danger" id="stop-run"
+<button type="button" class="btn danger" id="stop-run" aria-keyshortcuts="s"
         hx-get="{{url (printf "/api/jobs/%s/stop-form" .Job.ID)}}{{if .StopStart}}?start={{.StopStart}}{{end}}"
-        hx-target="#dialog-slot" hx-swap="innerHTML">{{template "icon-stop"}} Stop</button>
+        hx-target="#dialog-slot" hx-swap="innerHTML" hx-sync="#dialog-slot:replace">{{template "icon-stop"}} Stop<kbd aria-hidden="true">s</kbd></button>
 {{end}}
 {{else if not .Job.Enabled}}
 <span class="runnote">Enable the schedule to run this job</span>
 {{else if not .ManualDisabled}}
-<button type="submit" class="btn pri" id="run-now">{{template "icon-play"}} <span class="lbl">Run now</span></button>
+<button type="submit" class="btn pri" id="run-now" aria-keyshortcuts="r">{{template "icon-play"}} <span class="lbl">Run now</span><kbd aria-hidden="true">r</kbd></button>
 {{end}}
 {{end}}
 
@@ -34,11 +34,11 @@
 {{if .Found}}
 <div class="fact">Schedule<b>{{describeSchedule .Job.Schedule}} <span class="mono faint">{{.Job.Schedule}}</span></b></div>
 <div class="fact">
-    <button type="button" role="switch" class="sw{{if .Job.Enabled}} on{{end}}" id="toggle-{{.Job.ID}}"
+    <button type="button" role="switch" class="sw{{if .Job.Enabled}} on{{end}}" id="toggle-{{.Job.ID}}" aria-keyshortcuts="Shift+E"
             aria-checked="{{if .Job.Enabled}}true{{else}}false{{end}}"
             title="{{if .Job.Enabled}}Disable{{else}}Enable{{end}} the schedule (⇧E)"
             hx-post="{{url (printf "/api/jobs/%s/toggle" .Job.ID)}}"
-            hx-target="#toasts" hx-swap="innerHTML"><i aria-hidden="true"></i>{{if .Job.Enabled}}Enabled{{else}}Disabled{{end}}</button>
+            hx-target="#toasts" hx-swap="innerHTML"><i aria-hidden="true"></i>{{if .Job.Enabled}}Enabled{{else}}Disabled{{end}}<kbd aria-hidden="true">⇧E</kbd></button>
 </div>
 <div class="fact">Last run<b id="fact-last">{{if .Job.IsRunning}}<span class="elapsed">running {{humanDuration (since .Job.LastRun)}}</span>{{else if .Job.LastRun.IsZero}}never{{else}}{{ago .Job.LastRun}}{{with .Job.LastExitCode}}{{if ne (deref .) 0}} · <span class="bad">exit {{deref .}}</span>{{end}}{{end}}{{end}}</b></div>
 <div class="fact">Next run<b id="fact-next">{{if and .Job.Enabled (not .Job.NextRun.IsZero)}}{{clock .Job.NextRun}} · in {{timeUntil .Job.NextRun}}{{else}}—{{end}}</b></div>

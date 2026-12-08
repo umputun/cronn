@@ -288,6 +288,120 @@ func TestKeys_JobPage(t *testing.T) {
 	assert.NotContains(t, page.URL(), "/jobs/")
 }
 
+func TestKeys_StopOnIndexAndJobPage(t *testing.T) {
+	page := newPageSized(t, 1440, 900)
+	navigateToDashboard(t, page)
+	id := startLive(t, page)
+	started := time.Now()
+	stopBtn := row(page, jobLive).Locator("#stop-" + id)
+	waitVisible(t, stopBtn)
+	tip, err := stopBtn.GetAttribute("data-tip")
+	require.NoError(t, err)
+	assert.Equal(t, "Stop this run", tip, "the row tip names no key, which acts on the cursor row")
+
+	blurFocus(t, page)
+	for cursorID(t, page) != id {
+		before := cursorID(t, page)
+		press(t, page, "j")
+		require.NotEqual(t, before, cursorID(t, page), "the cursor reaches the live job's row")
+	}
+	press(t, page, "s")
+	waitVisible(t, page.Locator(`#stop-dialog[open][data-job-id="`+id+`"]`))
+	assert.True(t, focusOn(t, page, "sf-cancel"), "the stop confirmation opens on Cancel")
+	press(t, page, "Escape")
+	waitHidden(t, page.Locator("#stop-dialog"))
+	assert.True(t, jobStatus(t, id).IsRunning, "Esc in the confirmation stops nothing")
+
+	gotoJob(t, page, id, "")
+	waitVisible(t, page.Locator("#stop-run"))
+	assert.Equal(t, "s", pageText(t, page, "#stop-run kbd"))
+	stopKeys, err := page.Locator("#stop-run").GetAttribute("aria-keyshortcuts")
+	require.NoError(t, err)
+	assert.Equal(t, "s", stopKeys)
+	blurFocus(t, page)
+	press(t, page, "s")
+	waitVisible(t, page.Locator(`#stop-dialog[open][data-job-id="`+id+`"]`))
+	confirmStop(t, page)
+	requireStopped(t, id, started)
+	waitVisible(t, page.Locator("#run-now"))
+}
+
+func TestKeys_JobPageButtonsShowTheirKeys(t *testing.T) {
+	page := newPageSized(t, 1440, 900)
+	navigateToDashboard(t, page)
+	id := jobID(t, page, jobHourly)
+	gotoJob(t, page, id, "")
+
+	for sel, key := range map[string]string{"#back-link": "esc", "#toggle-" + id: "⇧E", "#run-now": "r"} {
+		waitVisible(t, page.Locator(sel+" kbd"))
+		assert.Equal(t, key, pageText(t, page, sel+" kbd"), sel)
+	}
+	assert.Equal(t, "Run now", pageText(t, page, "#run-now .lbl"), "the key sits outside the label Run edited rewrites")
+	hidden, err := page.Locator("#run-now kbd").GetAttribute("aria-hidden")
+	require.NoError(t, err)
+	assert.Equal(t, "true", hidden, "the key stays out of the button's accessible name")
+	label, err := page.Locator("#back-link").GetAttribute("aria-label")
+	require.NoError(t, err)
+	assert.Equal(t, "All jobs", label)
+	for sel, keys := range map[string]string{"#back-link": "Escape", "#toggle-" + id: "Shift+E", "#run-now": "r"} {
+		got, err := page.Locator(sel).GetAttribute("aria-keyshortcuts")
+		require.NoError(t, err)
+		assert.Equal(t, keys, got, sel)
+	}
+
+	require.NoError(t, page.SetViewportSize(560, 900))
+	waitHidden(t, page.Locator("#back-link kbd"))
+}
+
+func TestKeys_JobPageCommandCopyAndWrap(t *testing.T) {
+	page := newPageSized(t, 1440, 900)
+	require.NoError(t, page.Context().GrantPermissions([]string{"clipboard-read", "clipboard-write"}))
+	navigateToDashboard(t, page)
+	id := jobID(t, page, jobHourly)
+	gotoJob(t, page, id, "")
+	blurFocus(t, page)
+
+	press(t, page, "e")
+	require.True(t, focusOn(t, page, "cmdin"), "e focuses the command field")
+	val, err := page.Locator("#cmdin").InputValue()
+	require.NoError(t, err)
+	assert.Equal(t, `echo "job2: hourly"`, val, "the key itself is not typed into the field")
+	press(t, page, "Escape")
+	assert.False(t, focusOn(t, page, "cmdin"), "Esc leaves the command field")
+	assert.Contains(t, page.URL(), "/jobs/"+id)
+
+	press(t, page, "c")
+	waitVisible(t, page.Locator("#toasts .t", playwright.PageLocatorOptions{HasText: "Command copied"}))
+	clip, err := page.Evaluate(`() => navigator.clipboard.readText()`)
+	require.NoError(t, err)
+	assert.Equal(t, `echo "job2: hourly"`, clip)
+
+	press(t, page, "w")
+	checked, err := page.Locator("#wrap").IsChecked()
+	require.NoError(t, err)
+	assert.False(t, checked, "w unwraps the log")
+	assert.True(t, evalBool(t, page, `() => getComputedStyle(document.querySelector('.wraptg')).outlineStyle === 'none'`),
+		"w without a Tab press draws no ring on the wrap toggle")
+	press(t, page, "Tab")
+	press(t, page, "Shift+Tab")
+	require.True(t, focusOn(t, page, "wrap"))
+	assert.True(t, evalBool(t, page, `() => getComputedStyle(document.querySelector('.wraptg')).outlineStyle !== 'none'`),
+		"after a Tab press the wrap toggle shows its ring")
+	press(t, page, "w")
+	checked, err = page.Locator("#wrap").IsChecked()
+	require.NoError(t, err)
+	assert.True(t, checked, "w again wraps it back")
+
+	press(t, page, "?")
+	waitVisible(t, page.Locator("#keys-dialog[open]"))
+	keys := pageText(t, page, "#keys-dialog .keys")
+	for _, line := range []string{"Stop the running job", "focus the command", "copy the command", "wrap or unwrap log lines"} {
+		assert.Contains(t, keys, line)
+	}
+	press(t, page, "Escape")
+	waitHidden(t, page.Locator("#keys-dialog"))
+}
+
 func TestKeys_JumpListArrowsEnterAndShiftEnter(t *testing.T) {
 	page := newPage(t)
 	navigateToDashboard(t, page)

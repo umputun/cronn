@@ -128,9 +128,9 @@ func TestServer_handleJobPage(t *testing.T) {
 		want []string
 		not  []string
 	}{
-		{"ok", []string{`id="job-badge">Healthy`, `id="run-now"`, "Enabled</button>"}, nil},
+		{"ok", []string{`id="job-badge">Healthy`, `id="run-now"`, `Enabled<kbd aria-hidden="true">⇧E</kbd></button>`}, nil},
 		{"never", []string{`class="cmd" id="job-heading">reindex --full</h1>`, `id="job-badge">Never ran`, "No runs yet."}, nil},
-		{"off", []string{`id="job-badge">Disabled`, "Enable the schedule to run this job", "Disabled</button>"},
+		{"off", []string{`id="job-badge">Disabled`, "Enable the schedule to run this job", `Disabled<kbd aria-hidden="true">⇧E</kbd></button>`},
 			[]string{`id="run-now"`, " readonly"}},
 		{"run", []string{`id="job-badge">Running`, "running 47s"}, []string{`id="run-now"`, `id="stop-run"`}},
 		{"tpl", []string{`id="datein"`, `class="runbar dated"`}, nil},

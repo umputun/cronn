@@ -323,7 +323,7 @@ require.Eventually(t, func() bool {
 - `TestMain` builds the binary once and starts a **single shared server + DB** for the whole run; tests share state and run in file/definition order
 - **Shared-state pattern**: because other tests mutate job state, assert invariants rather than fixed numbers to avoid order-dependent flakiness. Example: verify `total == running + success + failed + idle` instead of hardcoding each count
 - The e2e crontab (`createTestCrontab` in `e2e_test.go`) includes a `*/5` job, so a job may flip to `success` if a run crosses a 5-minute boundary — assert invariants, never an all-idle baseline. Its manual-only "Live tail" job prints six lines a second for 30s, long enough for the four live-output polls its scroll checks need; tests that start it wait for its previous run to end, and job counts in assertions come from `totalJobs`. "Templated job" must stay never-ran (the never-ran assertions use it); runs that need a templated command use "Dated run"
-- **Bound every test run by scope and time**: the full e2e suite is slow (~50s per run). Target specific tests with `-run 'TestName'` and always pass `-timeout`; never loop the full suite repeatedly to chase a flake. To confirm a flake fix, run the single affected test, not the whole suite
+- **Bound every test run by scope and time**: the full e2e suite is slow (about 6 minutes per run, `make e2e` allows 10). Target specific tests with `-run 'TestName'` and always pass `-timeout`; never loop the full suite repeatedly to chase a flake. To confirm a flake fix, run the single affected test, not the whole suite
 
 ## Testing and Development Workflow
 

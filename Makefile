@@ -28,7 +28,7 @@ e2e-setup:
 
 # run e2e tests headless (default, for CI and quick checks)
 e2e:
-	go test -v -count=1 -timeout=5m -tags=e2e ./e2e/...
+	go test -v -count=1 -timeout=10m -tags=e2e ./e2e/...
 
 # run e2e tests with visible UI (for debugging and development)
 e2e-ui:

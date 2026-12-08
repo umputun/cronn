@@ -297,7 +297,7 @@ func TestKeys_StopOnIndexAndJobPage(t *testing.T) {
 	waitVisible(t, stopBtn)
 	tip, err := stopBtn.GetAttribute("data-tip")
 	require.NoError(t, err)
-	assert.Equal(t, "Stop this run (s)", tip)
+	assert.Equal(t, "Stop this run", tip, "the row tip names no key, which acts on the cursor row")
 
 	blurFocus(t, page)
 	for cursorID(t, page) != id {
@@ -352,6 +352,13 @@ func TestKeys_JobPageCommandCopyAndWrap(t *testing.T) {
 	checked, err := page.Locator("#wrap").IsChecked()
 	require.NoError(t, err)
 	assert.False(t, checked, "w unwraps the log")
+	assert.True(t, evalBool(t, page, `() => getComputedStyle(document.querySelector('.wraptg')).outlineStyle === 'none'`),
+		"w without a Tab press draws no ring on the wrap toggle")
+	press(t, page, "Tab")
+	press(t, page, "Shift+Tab")
+	require.True(t, focusOn(t, page, "wrap"))
+	assert.True(t, evalBool(t, page, `() => getComputedStyle(document.querySelector('.wraptg')).outlineStyle !== 'none'`),
+		"after a Tab press the wrap toggle shows its ring")
 	press(t, page, "w")
 	checked, err = page.Locator("#wrap").IsChecked()
 	require.NoError(t, err)

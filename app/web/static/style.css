@@ -250,6 +250,7 @@ textarea.cmdin { height: auto; padding-top: 7px; padding-bottom: 7px; line-heigh
 .wraptg:hover { background: var(--hover); }
 .wraptg:has(input:checked) { color: var(--acc); }
 .wraptg:has(input:focus-visible) { outline: 2px solid var(--acc); }
+:where([data-keynav="false"]) .wraptg:has(input:focus-visible) { outline: none; }
 .out-cmd { flex: none; padding: 6px 16px; font-size: 12px; color: var(--mut); border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .out-cmd b { font-weight: 500; }
 .log { flex: 1; min-height: 0; color: var(--log-text); font: 12px/1.6 var(--mono); overflow: auto; counter-reset: ln; padding: 8px 0; }

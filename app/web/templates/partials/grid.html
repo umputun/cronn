@@ -176,14 +176,14 @@
         <button type="button" class="ibtn halt" id="stop-{{.Job.ID}}"
                 hx-get="{{url (printf "/api/jobs/%s/stop-form" .Job.ID)}}"
                 hx-target="#dialog-slot" hx-swap="innerHTML"
-                data-tip="Stop this run (s)" aria-label="Stop {{template "job-name" .Job}}">{{template "icon-stop"}}</button>
+                data-tip="Stop this run" aria-label="Stop {{template "job-name" .Job}}">{{template "icon-stop"}}</button>
         {{end}}
         {{else if and .Job.Enabled (not $.ManualDisabled)}}
         <button type="button" class="ibtn go" id="run-{{.Job.ID}}"
                 hx-post="{{url (printf "/api/jobs/%s/run-confirm" .Job.ID)}}"
                 hx-target="#dialog-slot" hx-swap="innerHTML"
                 hx-include="#search, #filter-mode, #sort-mode, #sort-rev"
-                data-tip="Run now (r)" aria-label="Run {{template "job-name" .Job}} now">{{template "icon-play"}}</button>
+                data-tip="Run now" aria-label="Run {{template "job-name" .Job}} now">{{template "icon-play"}}</button>
         {{end}}
     </span>
 </div>

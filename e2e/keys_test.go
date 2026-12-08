@@ -314,15 +314,43 @@ func TestKeys_StopOnIndexAndJobPage(t *testing.T) {
 
 	gotoJob(t, page, id, "")
 	waitVisible(t, page.Locator("#stop-run"))
-	title, err := page.Locator("#stop-run").GetAttribute("title")
+	assert.Equal(t, "s", pageText(t, page, "#stop-run kbd"))
+	stopKeys, err := page.Locator("#stop-run").GetAttribute("aria-keyshortcuts")
 	require.NoError(t, err)
-	assert.Equal(t, "Stop this run (s)", title)
+	assert.Equal(t, "s", stopKeys)
 	blurFocus(t, page)
 	press(t, page, "s")
 	waitVisible(t, page.Locator(`#stop-dialog[open][data-job-id="`+id+`"]`))
 	confirmStop(t, page)
 	requireStopped(t, id, started)
-	waitVisible(t, page.Locator(`#run-now[title="Run now (r)"]`))
+	waitVisible(t, page.Locator("#run-now"))
+}
+
+func TestKeys_JobPageButtonsShowTheirKeys(t *testing.T) {
+	page := newPageSized(t, 1440, 900)
+	navigateToDashboard(t, page)
+	id := jobID(t, page, jobHourly)
+	gotoJob(t, page, id, "")
+
+	for sel, key := range map[string]string{"#back-link": "esc", "#toggle-" + id: "⇧E", "#run-now": "r"} {
+		waitVisible(t, page.Locator(sel+" kbd"))
+		assert.Equal(t, key, pageText(t, page, sel+" kbd"), sel)
+	}
+	assert.Equal(t, "Run now", pageText(t, page, "#run-now .lbl"), "the key sits outside the label Run edited rewrites")
+	hidden, err := page.Locator("#run-now kbd").GetAttribute("aria-hidden")
+	require.NoError(t, err)
+	assert.Equal(t, "true", hidden, "the key stays out of the button's accessible name")
+	label, err := page.Locator("#back-link").GetAttribute("aria-label")
+	require.NoError(t, err)
+	assert.Equal(t, "All jobs", label)
+	for sel, keys := range map[string]string{"#back-link": "Escape", "#toggle-" + id: "Shift+E", "#run-now": "r"} {
+		got, err := page.Locator(sel).GetAttribute("aria-keyshortcuts")
+		require.NoError(t, err)
+		assert.Equal(t, keys, got, sel)
+	}
+
+	require.NoError(t, page.SetViewportSize(560, 900))
+	waitHidden(t, page.Locator("#back-link kbd"))
 }
 
 func TestKeys_JobPageCommandCopyAndWrap(t *testing.T) {

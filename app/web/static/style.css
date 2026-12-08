@@ -91,6 +91,8 @@ html.blink-off .strip .run { opacity: .3; }
 .btn.danger { background: var(--fail); border-color: var(--fail); color: #fff; }
 .btn.pri:hover, .btn.danger:hover { filter: brightness(1.08); }
 .btn.sm { height: 26px; padding: 0 8px; font-size: 12px; }
+.btn kbd, .back kbd, .sw kbd { padding: 0 4px; border-width: 1px; background: none; }
+.btn.pri kbd, .btn.danger kbd { color: inherit; border-color: rgb(255 255 255 / .35); }
 .ibtn { width: 28px; height: 28px; display: inline-grid; place-items: center; border-radius: 4px; color: var(--mut); flex: none; }
 .ibtn:hover { background: var(--hover); color: var(--text); }
 .ibtn.dim { opacity: .35; }
@@ -344,7 +346,7 @@ dialog.cf { border: 1px solid var(--line2); border-radius: 6px; background: var(
     .jump { flex: 1 1 auto; min-width: 0; }
     .jump kbd { display: none; }
     .jdrop { position: fixed; top: 44px; left: 8px; right: 8px; width: auto; }
-    .back .lbl, #jpos { display: none; }
+    .back .lbl, .back kbd, #jpos { display: none; }
     .back { padding: 0 6px; }
     .jh1 { gap: 8px; }
     .jtitle h1 { font-size: 16px; margin: 0; }

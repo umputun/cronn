@@ -31,7 +31,7 @@
         <span class="tb-host static"><span class="mono">{{.Hostname}}</span></span>
         {{end}}
         {{end}}
-        <div class="jump">{{if .OnJob}}{{template "jump-search" .}}{{else}}{{template "search-input" .}}{{end}}</div>
+        <div class="jump" hx-sync="#dialog-slot:replace" hx-disinherit="hx-sync">{{if .OnJob}}{{template "jump-search" .}}{{else}}{{template "search-input" .}}{{end}}</div>
         <nav class="seg" id="pills" aria-label="Filter jobs by state">{{template "pills" .}}</nav>
         {{template "fdd" .}}
         <span class="sp"></span>
@@ -44,7 +44,7 @@
             <div class="tb-menu right">
                 <button type="button" id="open-settings"
                         hx-get="{{url "/api/settings/modal"}}"
-                        hx-target="#dialog-slot" hx-swap="innerHTML">Settings &amp; about</button>
+                        hx-target="#dialog-slot" hx-swap="innerHTML" hx-sync="#dialog-slot:replace">Settings &amp; about</button>
                 <button type="button" id="open-keys" hx-on:click="uiShowKeys()">Keyboard shortcuts <kbd>?</kbd></button>
                 {{if .AuthEnabled}}<hr><a href="{{url "/logout"}}" id="logout">Log out</a>{{end}}
             </div>

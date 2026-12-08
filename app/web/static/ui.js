@@ -247,7 +247,9 @@ function uiJumpConfirm(item) {
         const el = document.getElementById(id);
         if (el) values[el.name] = el.value;
     });
-    htmx.ajax('POST', item.dataset.confirm, {target: '#dialog-slot', swap: 'innerHTML', values: values});
+    // the wrapper outlives the links a search answer replaces; a newer dialog request aborts this one
+    htmx.ajax('POST', item.dataset.confirm, {source: item.closest('.jump'), target: '#dialog-slot', swap: 'innerHTML', values: values})
+        .catch(function () {});
 }
 
 function uiShowKeys() {

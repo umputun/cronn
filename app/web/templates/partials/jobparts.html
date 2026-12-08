@@ -19,7 +19,7 @@
 {{if .StopEnabled}}
 <button type="button" class="btn danger" id="stop-run" aria-keyshortcuts="s"
         hx-get="{{url (printf "/api/jobs/%s/stop-form" .Job.ID)}}{{if .StopStart}}?start={{.StopStart}}{{end}}"
-        hx-target="#dialog-slot" hx-swap="innerHTML">{{template "icon-stop"}} Stop<kbd aria-hidden="true">s</kbd></button>
+        hx-target="#dialog-slot" hx-swap="innerHTML" hx-sync="#dialog-slot:replace">{{template "icon-stop"}} Stop<kbd aria-hidden="true">s</kbd></button>
 {{end}}
 {{else if not .Job.Enabled}}
 <span class="runnote">Enable the schedule to run this job</span>

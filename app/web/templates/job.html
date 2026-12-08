@@ -20,7 +20,7 @@
              hx-on::after-request="uiPollDone(this, event)">{{template "job-facts" .}}</div>
         <form class="runbar{{if .HasTemplates}} dated{{end}}" id="runbar"
               hx-post="{{url (printf "/api/jobs/%s/run-confirm" .Job.ID)}}"
-              hx-target="#dialog-slot" hx-swap="innerHTML">
+              hx-target="#dialog-slot" hx-swap="innerHTML" hx-sync="#dialog-slot:replace">
             {{template "list-state-fields" .}}
             <div class="cmdf">
                 {{if .CommandRows}}

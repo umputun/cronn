@@ -51,7 +51,7 @@
     --mut: color-mix(in srgb, var(--text) 80%, var(--bg)); --faint: color-mix(in srgb, var(--text) 68%, var(--bg));
     --off: color-mix(in srgb, var(--text) 45%, var(--bg));
     --acc: color-mix(in srgb, var(--slot-blue) 62%, var(--text)); --run: var(--acc);
-    --sel: color-mix(in srgb, var(--bg) 68%, var(--slot-blue)); --run-soft: var(--sel);
+    --sel: color-mix(in srgb, var(--bg) 76%, var(--slot-blue)); --run-soft: var(--sel);
     --ok: color-mix(in srgb, var(--slot-green) 78%, var(--text)); --ok-soft: color-mix(in srgb, var(--bg) 84%, var(--slot-green));
     --fail: color-mix(in srgb, var(--slot-red) 72%, var(--text)); --fail-soft: color-mix(in srgb, var(--bg) 80%, var(--slot-red));
     --warn: color-mix(in srgb, var(--slot-yellow) 60%, var(--text));
@@ -61,6 +61,10 @@
     --color-primary-hover: var(--acc-fill);
 }
 [data-theme="agterm"] :is(#theme-toggle, .theme-key) { display: none; }
+/* a badge sits on a tint of its own color, so a pale theme color needs more of the text color to be readable there */
+[data-theme="agterm"] .badge.ok { color: color-mix(in srgb, var(--slot-green) 40%, var(--text)); }
+[data-theme="agterm"] .badge.fail { color: color-mix(in srgb, var(--slot-red) 40%, var(--text)); }
+[data-theme="agterm"] .badge.running { color: color-mix(in srgb, var(--slot-blue) 30%, var(--text)); }
 
 *, *::before, *::after { box-sizing: border-box; }
 html, body { margin: 0; }
@@ -133,6 +137,9 @@ html.blink-off .strip .run { opacity: .3; }
 .tb-brand { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 13.5px; text-decoration: none; flex: none; }
 .tb-brand svg { color: var(--acc); }
 .tb-host { display: flex; align-items: center; gap: 5px; height: 25px; padding: 0 8px; border-radius: 7px; color: var(--mut); white-space: nowrap; cursor: pointer; }
+/* a long host name gives way to the controls after it; .jump shrinks first */
+.tb-host.static, #host-menu { flex: 0 1 auto; min-width: 0; }
+.tb-host .mono { overflow: hidden; text-overflow: ellipsis; }
 .tb-host:hover { background: var(--hover); color: var(--text); }
 .tb-host.static { cursor: default; }
 .tb-host.static:hover { background: none; color: var(--mut); }
@@ -159,7 +166,7 @@ html.blink-off .strip .run { opacity: .3; }
 .poll-failed .tb-live .lv-failed { display: inline; }
 
 /* search: filters the grid on the index, jumps between jobs on a job page */
-.jump { position: relative; flex: 0 1 260px; min-width: 150px; }
+.jump { position: relative; flex: 0 100 260px; min-width: 150px; }
 .search { display: flex; align-items: center; gap: 6px; height: 25px; padding: 0 8px; border: 1px solid var(--line2); border-radius: 7px; background: var(--bg); color: var(--faint); width: 100%; }
 .search input { border: 0; outline: 0; background: none; width: 100%; min-width: 0; color: var(--text); }
 .search input::-webkit-search-cancel-button { display: none; }
@@ -176,7 +183,7 @@ a.ji:hover, a.ji:focus, a.ji.cur { background: var(--sel); outline: none; }
 .seg { display: inline-flex; gap: 6px; flex: none; }
 .seg > * { height: 25px; padding: 0 5px 0 9px; border-radius: 7px; background: var(--btn); display: inline-flex; gap: 7px; align-items: center; font-weight: 500; font-size: 12.5px; text-decoration: none; }
 .seg > :hover { background: var(--btn-hover); }
-.seg .on { background: var(--sel); }
+.seg .on, .seg .on:hover { background: color-mix(in srgb, var(--acc) 25%, var(--btn)); }
 .seg em { min-width: 17px; padding: 3px 5px; border-radius: 5px; background: color-mix(in srgb, var(--text) 11%, transparent); font: 600 11px/1 var(--mono); text-align: center; }
 .fdd { display: none; }
 .fdd .tb-menu { min-width: 210px; }
@@ -207,9 +214,10 @@ a.ji:hover, a.ji:focus, a.ji.cur { background: var(--sel); outline: none; }
 .it .ibtn.halt { color: var(--fail); }
 .it.off .nm, .it.off .s { color: var(--faint); }
 .elapsed { color: var(--run); }
-/* red and faint text is too weak on the blue of a selected row */
-:is(.it.cur, .jr.sel) .bad { color: color-mix(in srgb, var(--fail) 55%, var(--text)); }
-:is(.it.cur, .jr.sel) :is(.faint, small) { color: var(--mut); }
+/* colored and faint text is too weak on the blue of a selected row */
+:is(.it.cur, .jr.sel, a.ji:hover, a.ji:focus, a.ji.cur) { --faint: var(--mut); }
+:is(.it.cur, .jr.sel, a.ji:hover, a.ji:focus, a.ji.cur) .bad { color: color-mix(in srgb, var(--fail) 55%, var(--text)); }
+:is(.it.cur, .jr.sel, a.ji:hover, a.ji:focus, a.ji.cur) :is(.elapsed, .live) { color: color-mix(in srgb, var(--run) 50%, var(--text)); }
 .empty { padding: 50px 20px; text-align: center; color: var(--faint); display: grid; gap: 8px; justify-items: center; }
 .empty b { color: var(--text); font-size: 14px; }
 .empty .acts { display: flex; gap: 8px; margin-top: 4px; }
@@ -334,7 +342,6 @@ dialog.cf { border: 1px solid var(--line2); border-radius: 9px; background: var(
 
 @media (max-width: 1180px) {
     .grid { grid-template-columns: 30px minmax(170px, 1.3fr) 130px minmax(120px, 1fr) 154px 84px 40px; }
-    .jb { grid-template-columns: 240px 1fr; }
 }
 @media (max-width: 1120px) {
     .tb .seg { display: none; }
@@ -371,7 +378,8 @@ dialog.cf { border: 1px solid var(--line2); border-radius: 9px; background: var(
 @media (max-width: 600px) {
     .tb { gap: 8px; padding: 0 8px; }
     .tb-brand { font-size: 0; gap: 0; }
-    .tb-host .mono { max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tb-host.static, #host-menu { flex-shrink: 0; }
+    .tb-host .mono { max-width: 64px; }
     .jump { flex: 1 1 auto; min-width: 0; }
     .jump kbd { display: none; }
     .jdrop { position: fixed; top: 38px; left: 8px; right: 8px; width: auto; }
@@ -390,6 +398,10 @@ dialog.cf { border: 1px solid var(--line2); border-radius: 9px; background: var(
     .log div::before { width: 28px; }
     .obar { padding: 0 44px 0 12px; gap: 8px; }
     .modal-row { grid-template-columns: 1fr 1fr; }
+}
+/* the exit code ends the last-run line, so on the narrowest phones it has to fit */
+@media (max-width: 340px) {
+    .it > :nth-child(5) { font-size: 11px; padding-right: 4px; }
 }
 /* a short landscape screen has no room for the job header and the log together, so the job page scrolls */
 @media (max-height: 480px) {

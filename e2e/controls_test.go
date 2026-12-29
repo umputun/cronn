@@ -149,9 +149,10 @@ func TestTheme_PersistsAcrossReload(t *testing.T) {
 }
 
 // openInAgterm serves the pages as agterm shows them, with its theme variables set before the page's own styles
-func openInAgterm(t *testing.T, page playwright.Page, background, foreground string) {
+func openInAgterm(t *testing.T, page playwright.Page, background, foreground string, palette ...string) {
 	t.Helper()
-	style := fmt.Sprintf(`<style>:where(html) { --agterm-background: %s; --agterm-foreground: %s; }</style>`, background, foreground)
+	style := fmt.Sprintf(`<style>:where(html) { --agterm-background: %s; --agterm-foreground: %s; %s }</style>`,
+		background, foreground, strings.Join(palette, " "))
 	require.NoError(t, page.Route("**/*", func(r playwright.Route) {
 		if r.Request().ResourceType() != "document" {
 			_ = r.Continue()
@@ -206,6 +207,54 @@ func TestTheme_AgtermThemeReplacesOwn(t *testing.T) {
 	}
 }
 
+// shiftedPalette puts each status color in another one's slot, so neither a fallback nor a swapped slot looks right
+var shiftedPalette = []string{"--agterm-color-1: #0000ff;", "--agterm-color-2: #ff0000;", "--agterm-color-3: #0000ff;", "--agterm-color-4: #00ff00;"}
+
+// strongestChannel tells which of red, green and blue leads in a computed color
+func strongestChannel(t *testing.T, loc playwright.Locator, property string) string {
+	t.Helper()
+	res, err := loc.Evaluate(`(el, property) => {
+		const c = document.createElement('canvas').getContext('2d');
+		c.fillStyle = getComputedStyle(el)[property];
+		c.fillRect(0, 0, 1, 1);
+		const [r, g, b, a] = c.getImageData(0, 0, 1, 1).data;
+		if (a === 0) return 'transparent';
+		return r > g && r > b ? 'red' : g > r && g > b ? 'green' : b > r && b > g ? 'blue' : 'none';
+	}`, property)
+	require.NoError(t, err)
+	return res.(string)
+}
+
+func TestTheme_AgtermPaletteColorsStatuses(t *testing.T) {
+	page := newPage(t)
+	openInAgterm(t, page, "#303030", "#ffffff", shiftedPalette...)
+	navigateToDashboard(t, page)
+	assert.Equal(t, "blue", strongestChannel(t, page.Locator("#pills .dot.fail"), "backgroundColor"), "failing takes slot 1")
+	assert.Equal(t, "red", strongestChannel(t, page.Locator("#pills .dot.ok"), "backgroundColor"), "ok takes slot 2")
+	assert.Equal(t, "green", strongestChannel(t, page.Locator("#pills .dot.running"), "backgroundColor"), "running takes slot 4")
+	assert.Equal(t, "green", strongestChannel(t, page.Locator("#pills .on"), "backgroundColor"), "the active filter takes slot 4")
+
+	gotoJob(t, page, jobID(t, page, jobHourly), "")
+	assert.Equal(t, "green", strongestChannel(t, page.Locator("#run-now"), "backgroundColor"), "Run now takes slot 4")
+	require.NoError(t, page.Locator("#cmdin").Fill("echo edited"))
+	assert.Equal(t, "blue", strongestChannel(t, page.Locator("#cmdin.edited"), "borderTopColor"), "a warning takes slot 3")
+}
+
+func TestTheme_SelectedRowLiftsFaintText(t *testing.T) {
+	page := newPage(t)
+	openInAgterm(t, page, "#eff1f5", "#4c4f69")
+	navigateToDashboard(t, page)
+	gotoJob(t, page, jobID(t, page, jobHourly), "")
+	press(t, page, "/")
+	waitVisible(t, page.Locator("a.ji.cur"))
+	color := `el => getComputedStyle(el).color`
+	selected, err := page.Locator("a.ji.cur .k").Evaluate(color, nil)
+	require.NoError(t, err)
+	other, err := page.Locator("a.ji:not(.cur) .k").First().Evaluate(color, nil)
+	require.NoError(t, err)
+	assert.NotEqual(t, other, selected)
+}
+
 func TestTheme_NoOwnSwitchInAgterm(t *testing.T) {
 	page := newPage(t)
 	openInAgterm(t, page, "#303030", "#ffffff")
@@ -222,7 +271,13 @@ func TestTheme_NoOwnSwitchInAgterm(t *testing.T) {
 	press(t, page, "t")
 	press(t, page, "?")
 	waitVisible(t, page.Locator("#keys-dialog[open]"))
-	waitHidden(t, page.Locator("#keys-dialog dt.theme-key"))
+	for _, part := range []string{"dt", "dd"} {
+		loc := page.Locator("#keys-dialog " + part + ".theme-key")
+		count, err := loc.Count()
+		require.NoError(t, err)
+		require.Equal(t, 1, count)
+		waitHidden(t, loc)
+	}
 	assert.Zero(t, toggles.Load(), "t has nothing to switch")
 }
 

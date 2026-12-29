@@ -41,7 +41,7 @@ func TestGrid_RowsAndPillsAreSeparateBlocks(t *testing.T) {
 		assert.Greater(t, gap, 2.0, "%s have a gap between them", sel)
 		filled, err := page.Locator(sel).Nth(1).Evaluate(`el => {
 			const s = getComputedStyle(el);
-			return parseFloat(s.borderRadius) > 0 && s.backgroundColor !== getComputedStyle(document.body).backgroundColor;
+			return parseFloat(s.borderRadius) > 0 && s.backgroundColor !== 'rgba(0, 0, 0, 0)' && s.backgroundColor !== getComputedStyle(document.body).backgroundColor;
 		}`, nil)
 		require.NoError(t, err)
 		assert.Equal(t, true, filled, "%s are filled and rounded", sel)
@@ -52,13 +52,66 @@ func TestResponsive_PillsFitTheBarAboveTheirBreakpoint(t *testing.T) {
 	page := newPageSized(t, 1121, 800)
 	navigateToDashboard(t, page)
 	waitVisible(t, page.Locator("#pills"))
-	fits, err := page.Evaluate(`() => { const b = document.querySelector('.tb'); return b.scrollWidth <= b.clientWidth }`)
-	require.NoError(t, err)
-	assert.Equal(t, true, fits)
+	assert.True(t, topBarFits(t, page))
 
 	require.NoError(t, page.SetViewportSize(1120, 800))
 	waitHidden(t, page.Locator("#pills"))
 	waitVisible(t, page.Locator("#fdd"))
+}
+
+func topBarFits(t *testing.T, page playwright.Page) bool {
+	t.Helper()
+	return evalBool(t, page, `() => { const b = document.querySelector('.tb'); return b.scrollWidth <= b.clientWidth }`)
+}
+
+func TestResponsive_LongHostNameLeavesRoomForControls(t *testing.T) {
+	page := newPageSized(t, 1440, 900)
+	navigateToDashboard(t, page)
+	host := page.Locator(".tb-host .mono")
+	whole := `el => el.scrollWidth <= el.clientWidth`
+
+	for _, width := range []int{390, 601} {
+		require.NoError(t, page.SetViewportSize(width, 800))
+		res, err := host.Evaluate(whole, nil)
+		require.NoError(t, err)
+		assert.Equal(t, true, res, "a short name is not cut at %dpx", width)
+	}
+
+	_, err := host.Evaluate(`el => { el.textContent = 'ip-10-0-12-34.us-west-2.compute.internal' }`, nil)
+	require.NoError(t, err)
+	for _, width := range []int{320, 390, 601, 733, 1121, 1232} {
+		require.NoError(t, page.SetViewportSize(width, 800))
+		assert.True(t, topBarFits(t, page), "the gear stays on screen at %dpx", width)
+	}
+	require.NoError(t, page.SetViewportSize(1440, 800))
+	res, err := host.Evaluate(whole, nil)
+	require.NoError(t, err)
+	assert.Equal(t, true, res, "the long name is whole where it fits")
+}
+
+func TestResponsive_ExitCodeFitsNarrowPhones(t *testing.T) {
+	page := newPageSized(t, 320, 640)
+	navigateToDashboard(t, page)
+	fits, err := row(page, jobHourly).Locator(".last").Evaluate(`el => {
+		el.innerHTML = '59m ago · <span class="bad">exit 127</span>';
+		return el.scrollWidth <= el.clientWidth;
+	}`, nil)
+	require.NoError(t, err)
+	assert.Equal(t, true, fits)
+}
+
+func TestResponsive_FailedRunsStayOnTwoLines(t *testing.T) {
+	page := newPageSized(t, 1000, 800)
+	navigateToDashboard(t, page)
+	gotoJob(t, page, jobID(t, page, jobHourly), "")
+	oneLine, err := page.Locator("#jruns").Evaluate(`el => {
+		el.insertAdjacentHTML('beforeend', '<button class="jr"><span class="dot fail"></span><b>Dec 28 15:04</b>' +
+			'<span class="x"><span class="bad">exit 127</span> · 2m 14s</span><small>scheduled</small></button>');
+		const b = el.querySelector('.jr:last-of-type b');
+		return b.getClientRects().length === 1 && b.getBoundingClientRect().height < 24;
+	}`, nil)
+	require.NoError(t, err)
+	assert.Equal(t, true, oneLine)
 }
 
 func TestGrid_NarrowLayoutHidesSchedule(t *testing.T) {

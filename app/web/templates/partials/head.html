@@ -1,0 +1,14 @@
+{{/* agterm sets its terminal theme as --agterm-* before the page loads. CSS cannot tell a light theme from a dark
+     one, and the scrollbars need that. It runs in the head, so the page is never drawn in its own theme first */}}
+{{define "agterm-theme"}}
+<script>
+    (function () {
+        const root = document.documentElement;
+        const bg = getComputedStyle(root).getPropertyValue('--agterm-background').trim();
+        if (!/^#[0-9a-f]{6}$/i.test(bg)) return;
+        const [r, g, b] = [1, 3, 5].map(function (i) { return parseInt(bg.slice(i, i + 2), 16); });
+        root.dataset.theme = 'agterm';
+        root.style.colorScheme = 0.299 * r + 0.587 * g + 0.114 * b < 128 ? 'dark' : 'light';
+    })();
+</script>
+{{end}}

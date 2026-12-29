@@ -92,6 +92,22 @@ func ensureAuthLoggedIn(t *testing.T, page playwright.Page) {
 	waitVisible(t, page.Locator(".tb"))
 }
 
+func TestAuth_LoginPageFollowsAgtermTheme(t *testing.T) {
+	srv := startAuthServer(t)
+	defer srv.stop()
+
+	page := newPage(t)
+	openInAgterm(t, page, "#303030", "#ffffff", shiftedPalette...)
+	_, err := page.Goto(authBaseURL + "/login")
+	require.NoError(t, err)
+	waitVisible(t, page.Locator(".login-card"))
+	assert.Equal(t, "agterm", pageLook(t, page)["theme"])
+	background, err := page.Locator(".login-container").Evaluate(`el => getComputedStyle(el).backgroundColor`, nil)
+	require.NoError(t, err)
+	assert.Equal(t, "rgb(48, 48, 48)", background)
+	assert.Equal(t, "green", strongestChannel(t, page.Locator(".login-button"), "backgroundColor"), "Login takes slot 4")
+}
+
 func TestAuth_LoginPageDisplays(t *testing.T) {
 	srv := startAuthServer(t)
 	defer srv.stop()

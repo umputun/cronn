@@ -20,7 +20,7 @@ Cron job scheduler with YAML/JSON and traditional crontab support, using `github
 - **HTTP**: `github.com/go-pkgz/routegroup` and `github.com/go-pkgz/rest`
 - **Rate limiting**: `github.com/didip/tollbooth/v8` for brute-force protection
 - **YAML validation**: `github.com/invopop/jsonschema` for config validation
-- **Frontend**: HTMX v2 for dynamic updates; the only other script is the small `static/ui.js` for focus and dialogs
+- **Frontend**: HTMX v2 for dynamic updates; the only other scripts are the small `static/ui.js` for focus and dialogs and the inline agterm theme script in `partials/head.html`
 
 ## Interface Design Patterns
 
@@ -62,7 +62,7 @@ Functions return concrete `*SQLiteStore` while accepting `Persistence` interface
 - Uses `html/template` with `embed` for static files
 - **CRITICAL**: Templates and static files embedded at compile time - **must rebuild after any changes**
 - Template helper functions are pure (no dependencies): `humanDuration`, `timeUntil`, `since`, `ago`, `runDuration`, `clock`, `when`, `deref`; `describeSchedule` renders cron specs in plain words via `lnquy/cron` (`app/web/schedule.go`)
-- Partials: `grid.html` (index rows, header sort buttons, pills, filter/sort menu, search, jump list, list-state fields), `jobparts.html` (job title, facts, history strip, runs list, output pane, toggle toast), `runform.html` (run confirmation, stop confirmation), `icons.html`, `settings.html`, `neighbors.html`
+- Partials: `grid.html` (index rows, header sort buttons, pills, filter/sort menu, search, jump list, list-state fields), `jobparts.html` (job title, facts, history strip, runs list, output pane, toggle toast), `runform.html` (run confirmation, stop confirmation), `icons.html`, `settings.html`, `neighbors.html`, `head.html` (the inline agterm theme script, also parsed into the login template set)
 - The job page code lives in `app/web/jobpage.go`: page, facts, runs list, strip bars, previous/next position, jump list, recorded and live output, and the wait for a started run
 
 ### List State in the URL
@@ -89,9 +89,11 @@ Functions return concrete `*SQLiteStore` while accepting `Persistence` interface
 - **Runs in progress**: `OnJobStart` carries `LiveOutput func() string` (nil when `--log.exec-max-lines=0`), a reader of the run's web capture, which spans all repeater attempts. The server keeps each run in progress in `Server.active` by job and start time, since one job can overlap itself (no `--dedup`, or a manual run with an edited command). `IsRunning` is derived from what is left there, and a finished run is recorded before it leaves the active set, so a poll finds it in one or the other. The job page reads the active snapshot before the history, so a run that finishes between the two reads still shows its output
 
 ### CSS Architecture
-- **CSS Custom Properties**: light tokens in `:root`, dark under `[data-theme="dark"]`; the login page keeps its own `--color-*` tokens
+- **CSS Custom Properties**: light tokens in `:root`, dark under `[data-theme="dark"]`, agterm under `[data-theme="agterm"]`; the login page keeps its own `--color-*` tokens. Text on a filled button sits on `--acc-fill` or `--fail-fill`, never on `--acc` or `--fail`, which are text colors in agterm
+- **agterm theme**: agterm sets `--agterm-background`, `--agterm-foreground` and `--agterm-color-0..15` on every page it opens, before the page's own styles. The inline script in `partials/head.html` (job, index and login pages) sees them, sets `data-theme="agterm"` and the light or dark `color-scheme` by the background's brightness, and the tokens are mixed from them. The page never declares `--agterm-*`. The theme toggle, the `t` key and its line in the shortcuts are off there, and a changed terminal theme shows at the next load
+- **Look**: rows, pills and buttons are filled, rounded blocks with gaps and no borders, after agterm-hub's page; the index's last and next run, the pill counts and the runs list's results use the mono font
 - `.app` fills the viewport (`100dvh`, overflow hidden); the index list and the job page's runs list and log scroll inside it. Grid items that hold scrolling content need `min-width: 0`, or a `1fr` track grows with the content instead of scrolling
-- Breakpoints (media queries): 1180px narrows the grid columns; under 1040px the pills fold into the `#fdd` filter/sort menu; under 900px the schedule column hides; under 760px the job page stacks the runs above the log; under 720px rows become two-line blocks and the grid header hides; under 600px the top bar compacts; under 480px tall the job page scrolls, with at least 240px for the log, since its header alone can fill a landscape phone. `pointer: coarse` raises buttons to 36px and rows to 48px
+- Breakpoints (media queries): 1180px narrows the grid columns; under 1120px the pills fold into the `#fdd` filter/sort menu; under 900px the schedule column hides; under 760px the job page stacks the runs above the log; under 720px rows become two-line blocks and the grid header hides; under 600px the top bar compacts; under 480px tall the job page scrolls, with at least 240px for the log, since its header alone can fill a landscape phone. `pointer: coarse` raises buttons to 36px and rows to 48px
 - The wrap toggle is a checkbox outside the swapped output; `.jlog:has(#wrap:not(:checked))` unwraps the log, so the setting survives run changes
 - **Focus ring**: the global `:focus-visible` outline is drawn only after a Tab press and until the next pointer press. `ui.js` keeps that state in `data-keynav` on `<html>`, and `:where([data-keynav="false"]) :focus-visible` removes the outline. A browser treats Esc as keyboard use too, so without the gate a mouse user who closes a dialog with Esc gets a ring on the opener, and again after each poll re-focuses it. The login page loads no `ui.js` and keeps the ring
 

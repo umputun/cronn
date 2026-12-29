@@ -8,6 +8,7 @@
     <meta name="htmx-config" content='{"defaultSettleDelay":0}'>
     <title>{{if .PageTitle}}{{.PageTitle}} · {{end}}cronn</title>
     <meta name="description" content="Monitor and manage cron jobs with Cronn">
+    {{template "agterm-theme"}}
     <link rel="stylesheet" href="{{url "/static/style.css"}}">
     <link rel="icon" href="{{url "/static/favicon.svg"}}" type="image/svg+xml">
 </head>
@@ -79,7 +80,7 @@
         <dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>Newer and older run</dd>
         <dt><kbd>⇧E</kbd></dt><dd>Enable or disable the schedule</dd>
         <dt><kbd>Esc</kbd></dt><dd>Back to all jobs</dd>
-        <dt><kbd>t</kbd></dt><dd>Switch the theme</dd>
+        <dt class="theme-key"><kbd>t</kbd></dt><dd class="theme-key">Switch the theme</dd>
         <dt><kbd>↑</kbd> <kbd>↓</kbd> in the jump list</dt><dd>Move; Enter opens, ⇧Enter runs</dd>
         <dt><kbd>?</kbd></dt><dd>This list</dd>
     </dl>

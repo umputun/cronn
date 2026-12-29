@@ -521,7 +521,8 @@ func (s *Server) parseTemplates() (map[string]*template.Template, error) {
 	templates["partials"] = partials
 
 	// parse login template (standalone, doesn't use base)
-	login, err := template.New("login.html").Funcs(funcMap).ParseFS(templatesFS, "templates/login.html")
+	login, err := template.New("login.html").Funcs(funcMap).ParseFS(templatesFS,
+		"templates/login.html", "templates/partials/head.html")
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse login template: %w", err)
 	}

@@ -28,6 +28,96 @@ func TestGrid_ShowsColumnsOnWideScreens(t *testing.T) {
 	assert.True(t, visible)
 }
 
+func TestGrid_RowsAndPillsAreSeparateBlocks(t *testing.T) {
+	page := newPageSized(t, 1440, 900)
+	navigateToDashboard(t, page)
+
+	for _, sel := range []string{".it", "#pills > button"} {
+		first, err := page.Locator(sel).Nth(0).BoundingBox()
+		require.NoError(t, err)
+		second, err := page.Locator(sel).Nth(1).BoundingBox()
+		require.NoError(t, err)
+		gap := max(second.Y-first.Y-first.Height, second.X-first.X-first.Width)
+		assert.Greater(t, gap, 2.0, "%s have a gap between them", sel)
+		filled, err := page.Locator(sel).Nth(1).Evaluate(`el => {
+			const s = getComputedStyle(el);
+			return parseFloat(s.borderRadius) > 0 && s.backgroundColor !== 'rgba(0, 0, 0, 0)' && s.backgroundColor !== getComputedStyle(document.body).backgroundColor;
+		}`, nil)
+		require.NoError(t, err)
+		assert.Equal(t, true, filled, "%s are filled and rounded", sel)
+	}
+}
+
+func TestResponsive_PillsFitTheBarAboveTheirBreakpoint(t *testing.T) {
+	page := newPageSized(t, 1121, 800)
+	navigateToDashboard(t, page)
+	waitVisible(t, page.Locator("#pills"))
+	assert.True(t, topBarFits(t, page))
+
+	require.NoError(t, page.SetViewportSize(1120, 800))
+	waitHidden(t, page.Locator("#pills"))
+	waitVisible(t, page.Locator("#fdd"))
+}
+
+func topBarFits(t *testing.T, page playwright.Page) bool {
+	t.Helper()
+	return evalBool(t, page, `() => { const b = document.querySelector('.tb'); return b.scrollWidth <= b.clientWidth }`)
+}
+
+func TestResponsive_LongHostNameLeavesRoomForControls(t *testing.T) {
+	page := newPageSized(t, 1440, 900)
+	navigateToDashboard(t, page)
+	host := page.Locator(".tb-host .mono")
+	whole := `el => {
+		const text = document.createRange();
+		text.selectNodeContents(el);
+		return text.getBoundingClientRect().width <= el.getBoundingClientRect().width + 0.01;
+	}`
+
+	for _, width := range []int{390, 601, 1121} {
+		require.NoError(t, page.SetViewportSize(width, 800))
+		res, err := host.Evaluate(whole, nil)
+		require.NoError(t, err)
+		assert.Equal(t, true, res, "a short name is not cut at %dpx", width)
+	}
+
+	_, err := host.Evaluate(`el => { el.textContent = 'ip-10-0-12-34.us-west-2.compute.internal' }`, nil)
+	require.NoError(t, err)
+	for _, width := range []int{320, 390, 601, 733, 1121, 1232} {
+		require.NoError(t, page.SetViewportSize(width, 800))
+		assert.True(t, topBarFits(t, page), "the gear stays on screen at %dpx", width)
+	}
+	require.NoError(t, page.SetViewportSize(1440, 800))
+	res, err := host.Evaluate(whole, nil)
+	require.NoError(t, err)
+	assert.Equal(t, true, res, "the long name is whole where it fits")
+}
+
+func TestResponsive_ExitCodeFitsNarrowPhones(t *testing.T) {
+	page := newPageSized(t, 320, 640)
+	navigateToDashboard(t, page)
+	fits, err := row(page, jobHourly).Locator(".last").Evaluate(`el => {
+		el.innerHTML = '59m ago · <span class="bad">exit 127</span>';
+		return el.scrollWidth <= el.clientWidth;
+	}`, nil)
+	require.NoError(t, err)
+	assert.Equal(t, true, fits)
+}
+
+func TestResponsive_FailedRunsStayOnTwoLines(t *testing.T) {
+	page := newPageSized(t, 1000, 800)
+	navigateToDashboard(t, page)
+	gotoJob(t, page, jobID(t, page, jobHourly), "")
+	oneLine, err := page.Locator("#jruns").Evaluate(`el => {
+		el.insertAdjacentHTML('beforeend', '<button class="jr"><span class="dot fail"></span><b>Dec 28 15:04</b>' +
+			'<span class="x"><span class="bad">exit 127</span> · 2m 14s</span><small>scheduled</small></button>');
+		const b = el.querySelector('.jr:last-of-type b');
+		return b.getClientRects().length === 1 && b.getBoundingClientRect().height < 24;
+	}`, nil)
+	require.NoError(t, err)
+	assert.Equal(t, true, oneLine)
+}
+
 func TestGrid_NarrowLayoutHidesSchedule(t *testing.T) {
 	page := newPageSized(t, 820, 1180)
 	navigateToDashboard(t, page)
@@ -72,7 +162,7 @@ func TestResponsive_PlainHostLabelIsNotSizedAsControl(t *testing.T) {
 
 func TestResponsive_NoHorizontalScroll(t *testing.T) {
 	jobPage := ""
-	for _, size := range []struct{ w, h int }{{320, 640}, {390, 844}, {600, 900}, {820, 1180}, {1024, 768}, {1440, 900}} {
+	for _, size := range []struct{ w, h int }{{320, 640}, {390, 844}, {600, 900}, {820, 1180}, {1024, 768}, {1121, 800}, {1440, 900}} {
 		t.Run(fmt.Sprintf("%dx%d", size.w, size.h), func(t *testing.T) {
 			page := newPageSized(t, size.w, size.h)
 			navigateToDashboard(t, page)

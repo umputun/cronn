@@ -312,7 +312,7 @@ Cronn includes a modern web dashboard for monitoring and managing cron jobs. The
 ### Features
 
 - **Job list** with live updates every 5 seconds: job name (the YAML `name`, or the command when unnamed), a strip of the last 20 runs, schedule in plain words with the raw cron spec on hover, last run with its exit code, and next run. A history bar opens the job page on that run
-- **Filter pills with counts**: All, Failing, Running, OK, Never and Disabled; search matches job names and commands. Below 1040px the pills and the sort move into one menu
+- **Filter pills with counts**: All, Failing, Running, OK, Never and Disabled; search matches job names and commands. Below 1120px the pills and the sort move into one menu
 - **Sorting** by clicking a column header: crontab order, last run or next run, nearest first, and a second click reverses it. Jobs that never ran, or have no next run, stay at the end either way. The filter, sort and search live in the page address, so a link or a reload keeps them
 - **Job page** for each job: state, schedule, an enable switch, last and next run, the last 30 runs as bars, the latest 50 runs, and the selected run's output with numbered lines and error lines marked. A running job shows its output as it is produced, refreshed every 5 seconds, and the run turns into its recorded entry when it finishes. Previous and next links walk the list you came from, and a jump field opens any other job
 - **Manual runs** from a row or the job page's command bar, always after a confirmation that shows the exact command:
@@ -324,7 +324,7 @@ Cronn includes a modern web dashboard for monitoring and managing cron jobs. The
 - **Enable/disable jobs** from the job page without editing config files
 - **Keyboard shortcuts**: `/` or ⌘K search, `j`/`k` or ↓/↑ move in the list (Home/End to its ends), `j`/`k` on a job page go to the next and previous job, Enter opens, `r` runs, `s` stops a running job, `[`/`]` newer and older run, on a job page `e` focuses the command, `c` copies it and `w` wraps or unwraps the log, ⇧E schedule on or off, Esc back to all jobs, `t` theme; `?` lists them, and the job page buttons show their keys
 - **Persistent job history** stored in a SQLite database that survives restarts
-- **Light and dark themes** (dark by default), switched from the top bar
+- **Light and dark themes** (dark by default), switched from the top bar. Opened in [agterm](https://github.com/umputun/agterm), the page takes the colors of the terminal theme instead and has no switch
 - **Responsive layout** down to phones, with no sideways scrolling; larger controls on touch screens
 - **Live indicator** in the top bar that turns into "updates failed" when the dashboard cannot reach the server, and back on the next successful update
 - **HTMX-driven**: server-rendered fragments and HTMX v2 attributes, with one small script for focus, dialogs, the log scroll position, the clipboard and keyboard shortcuts

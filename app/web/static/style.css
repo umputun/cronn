@@ -43,11 +43,11 @@
     --slot-yellow: var(--agterm-color-3, #ffc66d); --slot-blue: var(--agterm-color-4, #2774c7);
     --bg: var(--agterm-background); --text: var(--agterm-foreground);
     --panel: color-mix(in srgb, var(--bg) 95%, var(--text)); --chrome: var(--panel); --row: var(--panel); --head: var(--bg);
-    --btn: color-mix(in srgb, var(--bg) 89%, var(--text)); --btn-hover: color-mix(in srgb, var(--bg) 82%, var(--text));
+    --btn: color-mix(in srgb, var(--bg) 91%, var(--text)); --btn-hover: color-mix(in srgb, var(--bg) 84%, var(--text));
     --hover: var(--btn);
     --sunk: light-dark(color-mix(in srgb, var(--bg) 96%, var(--text)), color-mix(in srgb, var(--bg) 86%, #000));
     --log-bg: var(--sunk); --log-text: var(--text);
-    --line: color-mix(in srgb, var(--bg) 88%, var(--text)); --line2: color-mix(in srgb, var(--bg) 80%, var(--text));
+    --line: color-mix(in srgb, var(--bg) 88%, var(--text)); --line2: color-mix(in srgb, var(--bg) 84%, var(--text));
     --mut: color-mix(in srgb, var(--text) 80%, var(--bg)); --faint: color-mix(in srgb, var(--text) 68%, var(--bg));
     --off: color-mix(in srgb, var(--text) 45%, var(--bg));
     --acc: color-mix(in srgb, var(--slot-blue) 62%, var(--text)); --run: var(--acc);
@@ -61,6 +61,8 @@
     --color-primary-hover: var(--acc-fill);
 }
 [data-theme="agterm"] :is(#theme-toggle, .theme-key) { display: none; }
+[data-theme="agterm"] .seg > :not(.on) { color: var(--mut); }
+[data-theme="agterm"] .seg .on, [data-theme="agterm"] .seg .on:hover { background: color-mix(in srgb, var(--bg) 68%, var(--slot-blue)); }
 /* a badge sits on a tint of its own color, so a pale theme color needs more of the text color to be readable there */
 [data-theme="agterm"] .badge.ok { color: color-mix(in srgb, var(--slot-green) 40%, var(--text)); }
 [data-theme="agterm"] .badge.fail { color: color-mix(in srgb, var(--slot-red) 40%, var(--text)); }
@@ -191,7 +193,7 @@ a.ji:hover, a.ji:focus, a.ji.cur { background: var(--sel); outline: none; }
 
 /* index grid */
 .ilist { flex: 1; overflow: auto; scroll-padding-top: 32px; }
-.grid { display: grid; grid-template-columns: 34px minmax(220px, 1.4fr) 150px minmax(150px, 1fr) 154px 100px 44px; align-items: center; }
+.grid { display: grid; grid-template-columns: 76px minmax(220px, 1.4fr) 150px minmax(150px, 1fr) 154px 100px 44px; align-items: center; }
 .ihead { position: sticky; top: 0; z-index: 2; background: var(--bg); height: 32px; font-size: 11.5px; color: var(--faint); padding: 0 20px; }
 .hsort { display: inline-flex; align-items: center; gap: 4px; text-align: left; color: inherit; }
 .hsort.on { color: var(--text); }
@@ -200,8 +202,8 @@ a.ji:hover, a.ji:focus, a.ji.cur { background: var(--sel); outline: none; }
 .hjob { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .mcount { color: var(--faint); font-size: 11px; white-space: nowrap; }
 #rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 0 8px 8px; }
-.it { position: relative; height: 40px; padding: 0 12px; border-radius: 8px; background: var(--row); }
-.it:hover { background: color-mix(in srgb, var(--row) 93%, var(--text)); }
+.it { position: relative; height: 40px; padding: 0 12px; border-radius: 8px; }
+.it:hover { background: var(--row); }
 .it.cur { background: var(--sel); }
 .it .nm { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 12px; text-decoration: none; }
 .it .nm.cmd { font: 12.5px var(--mono); }
@@ -211,6 +213,8 @@ a.ji:hover, a.ji:focus, a.ji.cur { background: var(--sel); outline: none; }
 .it .hist, .it .act { position: relative; z-index: 1; }
 .it .s { color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 12px; }
 .it .act { text-align: right; }
+/* the fill of a running label is the one of a selected row */
+.it.cur .badge.running { background: var(--bg); }
 .it .ibtn.go { color: var(--acc); }
 .it .ibtn.halt { color: var(--fail); }
 .it.off .nm, .it.off .s { color: var(--faint); }
@@ -342,7 +346,7 @@ dialog.cf { border: 1px solid var(--line2); border-radius: 9px; background: var(
 .tip { position: fixed; z-index: 90; background: var(--text); color: var(--bg); font-size: 12px; line-height: 1.4; padding: 6px 9px; border-radius: 5px; pointer-events: none; white-space: nowrap; display: none; box-shadow: var(--shadow); }
 
 @media (max-width: 1180px) {
-    .grid { grid-template-columns: 30px minmax(170px, 1.3fr) 130px minmax(120px, 1fr) 154px 84px 40px; }
+    .grid { grid-template-columns: 70px minmax(170px, 1.3fr) 130px minmax(120px, 1fr) 154px 84px 40px; }
 }
 @media (max-width: 1120px) {
     .tb .seg { display: none; }
@@ -350,7 +354,7 @@ dialog.cf { border: 1px solid var(--line2); border-radius: 9px; background: var(
     .tb-live { font-size: 0; gap: 0; }
 }
 @media (max-width: 900px) {
-    .grid { grid-template-columns: 30px minmax(160px, 1fr) 130px 154px 84px 40px; }
+    .grid { grid-template-columns: 70px minmax(160px, 1fr) 130px 154px 84px 40px; }
     .grid > :nth-child(4) { display: none; }
 }
 @media (max-width: 760px) {
@@ -367,9 +371,9 @@ dialog.cf { border: 1px solid var(--line2); border-radius: 9px; background: var(
     .ihead { display: none; }
     #rows { padding-top: 8px; }
     .ilist { scroll-padding-top: 0; }
-    .it { grid-template-columns: 18px 1fr auto 40px; grid-template-rows: auto auto; height: auto; padding: 8px 10px 8px 12px; row-gap: 3px; }
-    .it > :nth-child(1) { grid-row: span 2; align-self: start; margin-top: 2px; }
-    .it .nm { grid-column: 2; grid-row: 1; }
+    .it { grid-template-columns: auto 1fr auto 40px; grid-template-rows: auto auto; height: auto; padding: 8px 10px 8px 12px; row-gap: 3px; }
+    .it .st { grid-column: 1; grid-row: 2; margin-right: 8px; }
+    .it .nm { grid-column: 1 / span 2; grid-row: 1; }
     .it > :nth-child(3) { grid-column: 3; grid-row: 1; }
     .it .strip > * { width: 3px; }
     .it > :nth-child(5) { grid-column: 2; grid-row: 2; font-size: 12px; }
@@ -400,9 +404,13 @@ dialog.cf { border: 1px solid var(--line2); border-radius: 9px; background: var(
     .obar { padding: 0 44px 0 12px; gap: 8px; }
     .modal-row { grid-template-columns: 1fr 1fr; }
 }
-/* the exit code ends the last-run line, so on the narrowest phones it has to fit */
-@media (max-width: 340px) {
+/* the exit code ends the last-run line, so on narrow phones it has to fit */
+@media (max-width: 385px) {
     .it > :nth-child(5) { font-size: 11px; padding-right: 4px; }
+    .it .strip { gap: 1px; }
+    .it .strip > * { width: 2px; }
+    .it .st { margin-right: 6px; }
+    .it .badge { padding: 2px 5px; font-size: 11px; }
 }
 /* a short landscape screen has no room for the job header and the log together, so the job page scrolls */
 @media (max-height: 480px) {

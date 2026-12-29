@@ -2,7 +2,7 @@
 
 {{define "job-dot"}}{{if not .Enabled}}off{{else if .IsRunning}}running{{else if eq .LastStatus.String "success"}}ok{{else if eq .LastStatus.String "failed"}}fail{{else}}never{{end}}{{end}}
 
-{{define "job-state"}}{{if not .Enabled}}Disabled{{else if .IsRunning}}Running{{else if eq .LastStatus.String "success"}}Succeeded{{else if eq .LastStatus.String "failed"}}Failed{{else}}Never ran{{end}}{{end}}
+{{define "job-state"}}{{if not .Enabled}}Off{{else if .IsRunning}}Running{{else if eq .LastStatus.String "success"}}OK{{else if eq .LastStatus.String "failed"}}Failed{{else}}Never{{end}}{{end}}
 
 {{define "filter-label"}}{{if eq . "failed"}}failing {{else if eq . "running"}}running {{else if eq . "success"}}succeeded {{else if eq . "idle"}}never-run {{else if eq . "disabled"}}disabled {{end}}{{end}}
 
@@ -164,7 +164,7 @@
 {{define "grid-rows"}}
 {{range .Rows}}
 <div class="grid it{{if not .Job.Enabled}} off{{end}}" data-job-id="{{.Job.ID}}" data-state="{{template "job-dot" .Job}}">
-    <span class="st"><span class="dot {{template "job-dot" .Job}}" aria-hidden="true"></span><span class="sr-only">{{template "job-state" .Job}}</span></span>
+    <span class="st"><span class="badge {{template "job-dot" .Job}}">{{template "job-state" .Job}}</span></span>
     <a class="nm{{if not .Job.Name}} cmd{{end}}" id="open-{{.Job.ID}}" href="{{.Link}}" title="{{.Job.Command}}">{{template "job-name" .Job}}</a>
     <span class="hist">{{template "index-strip" .Strip}}</span>
     <span class="s sched" title="{{.Job.Schedule}}">{{describeSchedule .Job.Schedule}}</span>

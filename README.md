@@ -311,7 +311,7 @@ Cronn includes a modern web dashboard for monitoring and managing cron jobs. The
 
 ### Features
 
-- **Job list** with live updates every 5 seconds: job name (the YAML `name`, or the command when unnamed), a strip of the last 20 runs, schedule in plain words with the raw cron spec on hover, last run with its exit code, and next run. A history bar opens the job page on that run
+- **Job list** with live updates every 5 seconds: a state label (OK, Failed, Running, Never, Off), job name (the YAML `name`, or the command when unnamed), a strip of the last 20 runs, schedule in plain words with the raw cron spec on hover, last run with its exit code, and next run. A history bar opens the job page on that run
 - **Filter pills with counts**: All, Failing, Running, OK, Never and Disabled; search matches job names and commands. Below 1120px the pills and the sort move into one menu
 - **Sorting** by clicking a column header: crontab order, last run or next run, nearest first, and a second click reverses it. Jobs that never ran, or have no next run, stay at the end either way. The filter, sort and search live in the page address, so a link or a reload keeps them
 - **Job page** for each job: state, schedule, an enable switch, last and next run, the last 30 runs as bars, the latest 50 runs, and the selected run's output with numbered lines and error lines marked. A running job shows its output as it is produced, refreshed every 5 seconds, and the run turns into its recorded entry when it finishes. Previous and next links walk the list you came from, and a jump field opens any other job

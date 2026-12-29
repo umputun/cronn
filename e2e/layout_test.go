@@ -39,13 +39,20 @@ func TestGrid_RowsAndPillsAreSeparateBlocks(t *testing.T) {
 		require.NoError(t, err)
 		gap := max(second.Y-first.Y-first.Height, second.X-first.X-first.Width)
 		assert.Greater(t, gap, 2.0, "%s have a gap between them", sel)
-		filled, err := page.Locator(sel).Nth(1).Evaluate(`el => {
+	}
+
+	filled := func(loc playwright.Locator) bool {
+		res, err := loc.Evaluate(`el => {
 			const s = getComputedStyle(el);
 			return parseFloat(s.borderRadius) > 0 && s.backgroundColor !== 'rgba(0, 0, 0, 0)' && s.backgroundColor !== getComputedStyle(document.body).backgroundColor;
 		}`, nil)
 		require.NoError(t, err)
-		assert.Equal(t, true, filled, "%s are filled and rounded", sel)
+		return res.(bool)
 	}
+	assert.True(t, filled(page.Locator("#pills > button").Nth(1)), "pills are filled and rounded")
+	assert.False(t, filled(row(page, jobHourly)), "a row lets the page through")
+	require.NoError(t, row(page, jobHourly).Locator(".nm").Hover())
+	assert.True(t, filled(row(page, jobHourly)), "the row under the pointer is filled and rounded")
 }
 
 func TestResponsive_PillsFitTheBarAboveTheirBreakpoint(t *testing.T) {
@@ -97,6 +104,7 @@ func TestResponsive_ExitCodeFitsNarrowPhones(t *testing.T) {
 	page := newPageSized(t, 320, 640)
 	navigateToDashboard(t, page)
 	fits, err := row(page, jobHourly).Locator(".last").Evaluate(`el => {
+		el.closest('.it').querySelector('.badge').textContent = 'Failed';
 		el.innerHTML = '59m ago · <span class="bad">exit 127</span>';
 		return el.scrollWidth <= el.clientWidth;
 	}`, nil)
@@ -314,9 +322,16 @@ func TestJobStatus_NeverRanIsNotAWarning(t *testing.T) {
 	state, err := row(page, jobTemplated).GetAttribute("data-state")
 	require.NoError(t, err)
 	require.Equal(t, "never", state, "no test runs the templated job")
-	dotColor, err := row(page, jobTemplated).Locator(".dot").Evaluate(`el => getComputedStyle(el).backgroundColor`, nil)
+	label := row(page, jobTemplated).Locator(".st .badge.never")
+	name, err := label.TextContent()
 	require.NoError(t, err)
-	assert.Equal(t, "rgba(0, 0, 0, 0)", dotColor, "a job that never ran gets a hollow marker, not a warning color")
+	assert.Equal(t, "Never", name)
+	color := `el => getComputedStyle(el).color`
+	labelColor, err := label.Evaluate(color, nil)
+	require.NoError(t, err)
+	plain, err := row(page, jobTemplated).Locator(".sched").Evaluate(color, nil)
+	require.NoError(t, err)
+	assert.Equal(t, plain, labelColor, "a job that never ran gets the plain dimmed color, not a warning one")
 	text, err := row(page, jobTemplated).Locator(".last").TextContent()
 	require.NoError(t, err)
 	assert.Contains(t, text, "never ran")

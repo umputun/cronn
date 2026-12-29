@@ -283,7 +283,7 @@ func TestServer_Templates(t *testing.T) {
 		output := buf.String()
 		assert.Contains(t, output, "echo test")
 		assert.Contains(t, output, "Every minute")
-		assert.Contains(t, output, `<span class="dot ok"`)
+		assert.Contains(t, output, `<span class="badge ok">OK</span>`)
 		assert.Contains(t, output, `href="/jobs/test123?filter=all"`)
 		assert.Contains(t, output, `<i class="e"></i><a class="ok" href="/jobs/test123?run=7" data-tip="ok run"`)
 		assert.Contains(t, output, `style="height: 60%"`)

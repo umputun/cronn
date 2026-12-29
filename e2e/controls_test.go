@@ -240,6 +240,26 @@ func TestTheme_AgtermPaletteColorsStatuses(t *testing.T) {
 	assert.Equal(t, "blue", strongestChannel(t, page.Locator("#cmdin.edited"), "borderTopColor"), "a warning takes slot 3")
 }
 
+func TestTheme_AgtermPillShades(t *testing.T) {
+	page := newPage(t)
+	openInAgterm(t, page, "#303030", "#ffffff")
+	navigateToDashboard(t, page)
+	rgb := func(selector, property string) string {
+		res, err := page.Locator(selector).First().Evaluate(`(el, property) => {
+			const c = document.createElement('canvas').getContext('2d');
+			c.fillStyle = getComputedStyle(el)[property];
+			c.fillRect(0, 0, 1, 1);
+			return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3).join(' ');
+		}`, property)
+		require.NoError(t, err)
+		return res.(string)
+	}
+	assert.Equal(t, "67 67 67", rgb("#pills > :not(.on)", "backgroundColor"))
+	assert.Equal(t, "214 214 214", rgb("#pills > :not(.on)", "color"), "an idle filter is dimmer than the text")
+	assert.Equal(t, "45 70 96", rgb("#pills .on", "backgroundColor"), "the active filter is the theme's own blue, not a pale one")
+	assert.Equal(t, "255 255 255", rgb("#pills .on", "color"))
+}
+
 func TestTheme_SelectedRowLiftsFaintText(t *testing.T) {
 	page := newPage(t)
 	openInAgterm(t, page, "#eff1f5", "#4c4f69")

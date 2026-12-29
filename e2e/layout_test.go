@@ -103,13 +103,16 @@ func TestResponsive_LongHostNameLeavesRoomForControls(t *testing.T) {
 func TestResponsive_ExitCodeFitsNarrowPhones(t *testing.T) {
 	page := newPageSized(t, 320, 640)
 	navigateToDashboard(t, page)
-	fits, err := row(page, jobHourly).Locator(".last").Evaluate(`el => {
-		el.closest('.it').querySelector('.badge').textContent = 'Failed';
-		el.innerHTML = '59m ago · <span class="bad">exit 127</span>';
-		return el.scrollWidth <= el.clientWidth;
-	}`, nil)
-	require.NoError(t, err)
-	assert.Equal(t, true, fits)
+	for _, width := range []int{320, 341, 360, 375, 385, 386, 390} {
+		require.NoError(t, page.SetViewportSize(width, 640))
+		fits, err := row(page, jobHourly).Locator(".last").Evaluate(`el => {
+			el.closest('.it').querySelector('.badge').textContent = 'Failed';
+			el.innerHTML = 'just now · <span class="bad">exit 127</span>';
+			return el.scrollWidth <= el.clientWidth;
+		}`, nil)
+		require.NoError(t, err)
+		assert.Equal(t, true, fits, "the exit code is whole at %dpx", width)
+	}
 }
 
 func TestResponsive_FailedRunsStayOnTwoLines(t *testing.T) {
@@ -196,6 +199,10 @@ func TestResponsive_PhoneRowsAreTwoLineBlocks(t *testing.T) {
 	last, err := row(page, jobHourly).Locator(".last").BoundingBox()
 	require.NoError(t, err)
 	assert.GreaterOrEqual(t, last.Y, nm.Y+nm.Height-1, "the times sit on a second line under the name")
+	label, err := row(page, jobHourly).Locator(".st .badge").BoundingBox()
+	require.NoError(t, err)
+	assert.GreaterOrEqual(t, label.Y, nm.Y+nm.Height-1, "the state label sits on the second line")
+	assert.LessOrEqual(t, label.X+label.Width, last.X, "the state label comes before the last run")
 	visible, err = page.Locator("#search").IsVisible()
 	require.NoError(t, err)
 	assert.True(t, visible, "search stays visible on phones")

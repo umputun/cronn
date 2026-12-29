@@ -258,6 +258,22 @@ func TestTheme_AgtermPillShades(t *testing.T) {
 	assert.Equal(t, "214 214 214", rgb("#pills > :not(.on)", "color"), "an idle filter is dimmer than the text")
 	assert.Equal(t, "45 70 96", rgb("#pills .on", "backgroundColor"), "the active filter is the theme's own blue, not a pale one")
 	assert.Equal(t, "255 255 255", rgb("#pills .on", "color"))
+	require.NoError(t, page.Locator("#pills .on").Hover())
+	assert.Equal(t, "45 70 96", rgb("#pills .on", "backgroundColor"), "the active filter keeps its color under the pointer")
+}
+
+func TestTheme_RunningLabelStandsOutOnSelectedRow(t *testing.T) {
+	page := newPage(t)
+	openInAgterm(t, page, "#303030", "#ffffff")
+	navigateToDashboard(t, page)
+	differs, err := row(page, jobHourly).Evaluate(`el => {
+		const label = el.querySelector('.badge');
+		label.className = 'badge running';
+		el.classList.add('cur');
+		return getComputedStyle(label).backgroundColor !== getComputedStyle(el).backgroundColor;
+	}`, nil)
+	require.NoError(t, err)
+	assert.Equal(t, true, differs)
 }
 
 func TestTheme_SelectedRowLiftsFaintText(t *testing.T) {

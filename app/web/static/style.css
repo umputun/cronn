@@ -62,7 +62,7 @@
 }
 [data-theme="agterm"] :is(#theme-toggle, .theme-key) { display: none; }
 [data-theme="agterm"] .seg > :not(.on) { color: var(--mut); }
-[data-theme="agterm"] .seg .on { background: color-mix(in srgb, var(--bg) 68%, var(--slot-blue)); }
+[data-theme="agterm"] .seg .on, [data-theme="agterm"] .seg .on:hover { background: color-mix(in srgb, var(--bg) 68%, var(--slot-blue)); }
 /* a badge sits on a tint of its own color, so a pale theme color needs more of the text color to be readable there */
 [data-theme="agterm"] .badge.ok { color: color-mix(in srgb, var(--slot-green) 40%, var(--text)); }
 [data-theme="agterm"] .badge.fail { color: color-mix(in srgb, var(--slot-red) 40%, var(--text)); }
@@ -404,8 +404,8 @@ dialog.cf { border: 1px solid var(--line2); border-radius: 9px; background: var(
     .obar { padding: 0 44px 0 12px; gap: 8px; }
     .modal-row { grid-template-columns: 1fr 1fr; }
 }
-/* the exit code ends the last-run line, so on the narrowest phones it has to fit */
-@media (max-width: 340px) {
+/* the exit code ends the last-run line, so on narrow phones it has to fit */
+@media (max-width: 385px) {
     .it > :nth-child(5) { font-size: 11px; padding-right: 4px; }
     .it .strip { gap: 1px; }
     .it .strip > * { width: 2px; }

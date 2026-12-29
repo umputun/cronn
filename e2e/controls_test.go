@@ -3,10 +3,12 @@
 package e2e
 
 import (
+	"fmt"
 	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -144,6 +146,84 @@ func TestTheme_PersistsAcrossReload(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, newTheme, persisted, "theme should persist after reload")
 	clickThemeToggle(t, page, newTheme)
+}
+
+// openInAgterm serves the pages as agterm shows them, with its theme variables set before the page's own styles
+func openInAgterm(t *testing.T, page playwright.Page, background, foreground string) {
+	t.Helper()
+	style := fmt.Sprintf(`<style>:where(html) { --agterm-background: %s; --agterm-foreground: %s; }</style>`, background, foreground)
+	require.NoError(t, page.Route("**/*", func(r playwright.Route) {
+		if r.Request().ResourceType() != "document" {
+			_ = r.Continue()
+			return
+		}
+		resp, err := r.Fetch()
+		if err != nil {
+			_ = r.Abort()
+			return
+		}
+		body, err := resp.Text()
+		if err != nil {
+			_ = r.Abort()
+			return
+		}
+		_ = r.Fulfill(playwright.RouteFulfillOptions{Response: resp, Body: new(strings.Replace(body, "<head>", "<head>"+style, 1))})
+	}))
+}
+
+func pageLook(t *testing.T, page playwright.Page) map[string]any {
+	t.Helper()
+	res, err := page.Evaluate(`() => ({
+		theme: document.documentElement.dataset.theme,
+		scheme: getComputedStyle(document.documentElement).colorScheme,
+		background: getComputedStyle(document.body).backgroundColor,
+		text: getComputedStyle(document.body).color,
+	})`)
+	require.NoError(t, err)
+	return res.(map[string]any)
+}
+
+func TestTheme_AgtermThemeReplacesOwn(t *testing.T) {
+	tests := []struct {
+		name, background, foreground string
+		want                         map[string]any
+	}{
+		{name: "dark", background: "#303030", foreground: "#ffffff", want: map[string]any{
+			"theme": "agterm", "scheme": "dark", "background": "rgb(48, 48, 48)", "text": "rgb(255, 255, 255)"}},
+		{name: "light", background: "#eff1f5", foreground: "#4c4f69", want: map[string]any{
+			"theme": "agterm", "scheme": "light", "background": "rgb(239, 241, 245)", "text": "rgb(76, 79, 105)"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			page := newPage(t)
+			openInAgterm(t, page, tt.background, tt.foreground)
+			navigateToDashboard(t, page)
+			assert.Equal(t, tt.want, pageLook(t, page))
+
+			gotoJob(t, page, jobID(t, page, jobHourly), "")
+			assert.Equal(t, tt.want, pageLook(t, page), "the job page follows it too")
+		})
+	}
+}
+
+func TestTheme_NoOwnSwitchInAgterm(t *testing.T) {
+	page := newPage(t)
+	openInAgterm(t, page, "#303030", "#ffffff")
+	navigateToDashboard(t, page)
+	waitHidden(t, page.Locator("#theme-toggle"))
+
+	var toggles atomic.Int32
+	page.OnRequest(func(r playwright.Request) {
+		if strings.HasSuffix(r.URL(), "/api/theme") {
+			toggles.Add(1)
+		}
+	})
+	blurFocus(t, page)
+	press(t, page, "t")
+	press(t, page, "?")
+	waitVisible(t, page.Locator("#keys-dialog[open]"))
+	waitHidden(t, page.Locator("#keys-dialog dt.theme-key"))
+	assert.Zero(t, toggles.Load(), "t has nothing to switch")
 }
 
 func TestSort_DefaultIsCrontabOrder(t *testing.T) {

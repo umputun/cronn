@@ -346,7 +346,9 @@ const uiKeys = {
     ']': function (onJob) { if (onJob) uiRunStep(1); },
     E: function (onJob) { if (onJob) uiClick(document.querySelector('#facts .sw')); },
     Escape: function (onJob) { if (onJob) document.getElementById('back-link').click(); },
-    t: function () { uiClick(document.getElementById('theme-toggle')); },
+    t: function () {
+        if (document.documentElement.dataset.theme !== 'agterm') uiClick(document.getElementById('theme-toggle'));
+    },
     '?': uiShowKeys,
 };
 

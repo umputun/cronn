@@ -28,6 +28,39 @@ func TestGrid_ShowsColumnsOnWideScreens(t *testing.T) {
 	assert.True(t, visible)
 }
 
+func TestGrid_RowsAndPillsAreSeparateBlocks(t *testing.T) {
+	page := newPageSized(t, 1440, 900)
+	navigateToDashboard(t, page)
+
+	for _, sel := range []string{".it", "#pills > button"} {
+		first, err := page.Locator(sel).Nth(0).BoundingBox()
+		require.NoError(t, err)
+		second, err := page.Locator(sel).Nth(1).BoundingBox()
+		require.NoError(t, err)
+		gap := max(second.Y-first.Y-first.Height, second.X-first.X-first.Width)
+		assert.Greater(t, gap, 2.0, "%s have a gap between them", sel)
+		filled, err := page.Locator(sel).Nth(1).Evaluate(`el => {
+			const s = getComputedStyle(el);
+			return parseFloat(s.borderRadius) > 0 && s.backgroundColor !== getComputedStyle(document.body).backgroundColor;
+		}`, nil)
+		require.NoError(t, err)
+		assert.Equal(t, true, filled, "%s are filled and rounded", sel)
+	}
+}
+
+func TestResponsive_PillsFitTheBarAboveTheirBreakpoint(t *testing.T) {
+	page := newPageSized(t, 1121, 800)
+	navigateToDashboard(t, page)
+	waitVisible(t, page.Locator("#pills"))
+	fits, err := page.Evaluate(`() => { const b = document.querySelector('.tb'); return b.scrollWidth <= b.clientWidth }`)
+	require.NoError(t, err)
+	assert.Equal(t, true, fits)
+
+	require.NoError(t, page.SetViewportSize(1120, 800))
+	waitHidden(t, page.Locator("#pills"))
+	waitVisible(t, page.Locator("#fdd"))
+}
+
 func TestGrid_NarrowLayoutHidesSchedule(t *testing.T) {
 	page := newPageSized(t, 820, 1180)
 	navigateToDashboard(t, page)
@@ -72,7 +105,7 @@ func TestResponsive_PlainHostLabelIsNotSizedAsControl(t *testing.T) {
 
 func TestResponsive_NoHorizontalScroll(t *testing.T) {
 	jobPage := ""
-	for _, size := range []struct{ w, h int }{{320, 640}, {390, 844}, {600, 900}, {820, 1180}, {1024, 768}, {1440, 900}} {
+	for _, size := range []struct{ w, h int }{{320, 640}, {390, 844}, {600, 900}, {820, 1180}, {1024, 768}, {1121, 800}, {1440, 900}} {
 		t.Run(fmt.Sprintf("%dx%d", size.w, size.h), func(t *testing.T) {
 			page := newPageSized(t, size.w, size.h)
 			navigateToDashboard(t, page)

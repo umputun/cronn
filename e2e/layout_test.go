@@ -68,9 +68,13 @@ func TestResponsive_LongHostNameLeavesRoomForControls(t *testing.T) {
 	page := newPageSized(t, 1440, 900)
 	navigateToDashboard(t, page)
 	host := page.Locator(".tb-host .mono")
-	whole := `el => el.scrollWidth <= el.clientWidth`
+	whole := `el => {
+		const text = document.createRange();
+		text.selectNodeContents(el);
+		return text.getBoundingClientRect().width <= el.getBoundingClientRect().width + 0.01;
+	}`
 
-	for _, width := range []int{390, 601} {
+	for _, width := range []int{390, 601, 1121} {
 		require.NoError(t, page.SetViewportSize(width, 800))
 		res, err := host.Evaluate(whole, nil)
 		require.NoError(t, err)

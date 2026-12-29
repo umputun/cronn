@@ -137,7 +137,8 @@ html.blink-off .strip .run { opacity: .3; }
 .tb-brand { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 13.5px; text-decoration: none; flex: none; }
 .tb-brand svg { color: var(--acc); }
 .tb-host { display: flex; align-items: center; gap: 5px; height: 25px; padding: 0 8px; border-radius: 7px; color: var(--mut); white-space: nowrap; cursor: pointer; }
-/* a long host name gives way to the controls after it; .jump shrinks first */
+/* a long host name gives way to the controls after it, once .jump is at its minimum: the ratio leaves the name no
+   share of a pixel before that, since any share cuts it */
 .tb-host.static, #host-menu { flex: 0 1 auto; min-width: 0; }
 .tb-host .mono { overflow: hidden; text-overflow: ellipsis; }
 .tb-host:hover { background: var(--hover); color: var(--text); }
@@ -166,7 +167,7 @@ html.blink-off .strip .run { opacity: .3; }
 .poll-failed .tb-live .lv-failed { display: inline; }
 
 /* search: filters the grid on the index, jumps between jobs on a job page */
-.jump { position: relative; flex: 0 100 260px; min-width: 150px; }
+.jump { position: relative; flex: 0 100000 260px; min-width: 150px; }
 .search { display: flex; align-items: center; gap: 6px; height: 25px; padding: 0 8px; border: 1px solid var(--line2); border-radius: 7px; background: var(--bg); color: var(--faint); width: 100%; }
 .search input { border: 0; outline: 0; background: none; width: 100%; min-width: 0; color: var(--text); }
 .search input::-webkit-search-cancel-button { display: none; }

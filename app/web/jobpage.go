@@ -57,7 +57,7 @@ type jobPosition struct {
 
 // logLine is one line of a run's output
 type logLine struct {
-	Text   string
+	Spans  []logSpan
 	Err    bool
 	Cursor bool // last line of a run in progress
 }
@@ -634,15 +634,17 @@ func (s *Server) newRunOutput(job persistence.JobInfo, run persistence.Execution
 	return data
 }
 
-// logLines splits output into lines, marking error lines; a trailing newline adds no empty line
+// logLines splits output into lines with its terminal colors, marking error lines; a trailing newline adds no
+// empty line
 func (s *Server) logLines(output string) []logLine {
 	if output == "" {
 		return nil
 	}
 	parts := strings.Split(strings.TrimSuffix(output, "\n"), "\n")
 	lines := make([]logLine, 0, len(parts))
+	var style ansiStyle
 	for _, p := range parts {
-		lines = append(lines, logLine{Text: p, Err: errLine.MatchString(p)})
+		lines = append(lines, logLine{Spans: style.parse(p), Err: errLine.MatchString(ansiCode.ReplaceAllString(p, ""))})
 	}
 	return lines
 }

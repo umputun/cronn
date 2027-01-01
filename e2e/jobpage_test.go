@@ -131,6 +131,30 @@ func TestJobPage_FailedRunShowsExitCodeAndOutput(t *testing.T) {
 	assert.Contains(t, pageText(t, page, "#jruns .jr.sel"), "exit 3")
 }
 
+func TestJobPage_OutputShowsTerminalColors(t *testing.T) {
+	page := newPage(t)
+	openInAgterm(t, page, "#303030", "#ffffff", shiftedPalette...)
+	navigateToDashboard(t, page)
+	id := jobID(t, page, jobHourly)
+	setEnabled(t, id, true)
+	runJobCommand(t, id, `printf '\033[31mred\033[0m plain\n\033[32mgreen\n\033[0;38;2;0;0;255mblue\033[0m \033[1;44mbold\033[0m\033[K\n'`)
+
+	gotoJob(t, page, id, "")
+	lines, err := page.Locator("#joutput .log div").AllTextContents()
+	require.NoError(t, err)
+	assert.Equal(t, []string{"red plain", "green", "blue bold"}, lines)
+
+	spans := page.Locator("#joutput .log span")
+	count, err := spans.Count()
+	require.NoError(t, err)
+	require.Equal(t, 4, count, "text with no style of its own gets no span")
+	assert.Equal(t, "blue", strongestChannel(t, spans.Nth(0), "color"), "red takes slot 1")
+	assert.Equal(t, "red", strongestChannel(t, spans.Nth(1), "color"), "green takes slot 2")
+	assert.Equal(t, "blue", strongestChannel(t, spans.Nth(2), "color"), "a true color does not come from the theme")
+	assert.Equal(t, "green", strongestChannel(t, spans.Nth(3), "backgroundColor"), "a blue background takes slot 4")
+	assert.True(t, evalBool(t, page, `() => getComputedStyle(document.querySelector('#joutput .log .bold')).fontWeight === '700'`))
+}
+
 func TestJobPage_SilentFailureShowsExitCode(t *testing.T) {
 	page := newPage(t)
 	navigateToDashboard(t, page)

@@ -8,6 +8,7 @@
     --acc: #2f6fdb; --acc-fill: var(--acc); --fail-fill: var(--fail);
     --ok: #1f9d55; --ok-soft: #e3f4ea; --fail: #d93f3c; --fail-soft: #fdeceb;
     --run: #2f6fdb; --run-soft: #e6eefc; --off: #a3a9b2; --warn: #b7791f;
+    --magenta: #a33ea1; --cyan: #0e7f8f;
     --log-bg: #fbfbfc; --log-text: #262a30; --sel: #e9effa; --hover: #f5f7fa;
     --chrome: #ffffff; --head: #f6f7f9; --row: #ffffff; --btn: #e9ecf0; --btn-hover: #dde1e7;
     --shadow: 0 1px 2px rgba(16, 24, 40, .06), 0 8px 24px rgba(16, 24, 40, .08);
@@ -29,6 +30,7 @@
     --acc: #5b9cf5;
     --ok: #3fb96b; --ok-soft: #1b3326; --fail: #f2605c; --fail-soft: #3a2224;
     --run: #5b9cf5; --run-soft: #1d2b42; --off: #4d545e; --warn: #d9a441;
+    --magenta: #d17fd0; --cyan: #4bb8c9;
     --log-bg: #13151a; --log-text: #d0d4da; --sel: #253043; --hover: #22262d;
     --chrome: #101216; --head: #1e2128; --row: #1e2128; --btn: #2a2e37; --btn-hover: #353a45;
     --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 12px 32px rgba(0, 0, 0, .45);
@@ -41,6 +43,7 @@
 [data-theme="agterm"] {
     --slot-red: var(--agterm-color-1, #d25252); --slot-green: var(--agterm-color-2, #a5c261);
     --slot-yellow: var(--agterm-color-3, #ffc66d); --slot-blue: var(--agterm-color-4, #2774c7);
+    --slot-magenta: var(--agterm-color-5, #b16286); --slot-cyan: var(--agterm-color-6, #519f9f);
     --bg: var(--agterm-background); --text: var(--agterm-foreground);
     --panel: color-mix(in srgb, var(--bg) 95%, var(--text)); --chrome: var(--panel); --row: var(--panel); --head: var(--bg);
     --btn: color-mix(in srgb, var(--bg) 91%, var(--text)); --btn-hover: color-mix(in srgb, var(--bg) 84%, var(--text));
@@ -55,6 +58,7 @@
     --ok: color-mix(in srgb, var(--slot-green) 78%, var(--text)); --ok-soft: color-mix(in srgb, var(--bg) 84%, var(--slot-green));
     --fail: color-mix(in srgb, var(--slot-red) 72%, var(--text)); --fail-soft: color-mix(in srgb, var(--bg) 80%, var(--slot-red));
     --warn: color-mix(in srgb, var(--slot-yellow) 60%, var(--text));
+    --magenta: color-mix(in srgb, var(--slot-magenta) 62%, var(--text)); --cyan: color-mix(in srgb, var(--slot-cyan) 62%, var(--text));
     /* white lettering has to stand out on a theme's pale blue or red */
     --acc-fill: oklch(from var(--slot-blue) min(l, .5) c h); --fail-fill: oklch(from var(--slot-red) min(l, .5) c h);
     --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 12px 32px rgba(0, 0, 0, .35);
@@ -301,6 +305,15 @@ textarea.cmdin { height: auto; padding-top: 7px; padding-bottom: 7px; line-heigh
 .log div::before { counter-increment: ln; content: counter(ln); position: absolute; left: 0; width: 38px; text-align: right; color: var(--faint); opacity: .7; }
 .log div.err { color: var(--fail); background: color-mix(in srgb, var(--fail) 8%, transparent); }
 .log div.cursor::after { content: "▍"; color: var(--run); animation: blink 1s steps(2) infinite; }
+/* a job picks its colors for a terminal, not for this theme, so their lightness is held where they stay readable
+   on the log's background, and a fill is only a tint */
+.log .fg-0 { --ink: light-dark(var(--log-text), var(--mut)); } .log .fg-1 { --ink: var(--fail); } .log .fg-2 { --ink: var(--ok); } .log .fg-3 { --ink: var(--warn); }
+.log .fg-4 { --ink: var(--acc); } .log .fg-5 { --ink: var(--magenta); } .log .fg-6 { --ink: var(--cyan); } .log .fg-7 { --ink: var(--log-text); }
+.log [class*="fg-"] { color: light-dark(oklch(from var(--ink) min(l, .5) c h), oklch(from var(--ink) max(l, .7) c h)); }
+.log .bg-0 { --fill: var(--mut); } .log .bg-1 { --fill: var(--fail); } .log .bg-2 { --fill: var(--ok); } .log .bg-3 { --fill: var(--warn); }
+.log .bg-4 { --fill: var(--acc); } .log .bg-5 { --fill: var(--magenta); } .log .bg-6 { --fill: var(--cyan); } .log .bg-7 { --fill: var(--log-text); }
+.log [class*="bg-"] { background: color-mix(in srgb, var(--fill) 20%, var(--log-bg)); }
+.log .bold { font-weight: 700; } .log .dim { opacity: .7; } .log .italic { font-style: italic; } .log .underline { text-decoration: underline; }
 .jlog:has(#wrap:not(:checked)) .log div { white-space: pre; overflow-wrap: normal; }
 @keyframes blink { 50% { opacity: .35; } }
 .empty-out { padding: 14px 16px; color: var(--faint); }

@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -410,8 +411,14 @@ func jobStatus(t *testing.T, id string) apiJob {
 
 func runJob(t *testing.T, id string) {
 	t.Helper()
+	runJobCommand(t, id, "")
+}
+
+// runJobCommand runs a job with an edited command, or with its own when command is empty
+func runJobCommand(t *testing.T, id, command string) {
+	t.Helper()
 	prev := jobStatus(t, id).LastRun
-	resp, err := http.Post(baseURL+"/api/jobs/"+id+"/run", "application/x-www-form-urlencoded", http.NoBody) //nolint:noctx // test helper
+	resp, err := http.PostForm(baseURL+"/api/jobs/"+id+"/run", url.Values{"command": {command}}) //nolint:noctx // test helper
 	require.NoError(t, err)
 	_ = resp.Body.Close()
 	require.Equal(t, http.StatusAccepted, resp.StatusCode)

@@ -139,6 +139,8 @@
 {{end}}
 {{end}}
 
-{{define "log-lines"}}{{range .}}<div{{if or .Err .Cursor}} class="{{if .Err}}err{{end}}{{if .Cursor}} cursor{{end}}"{{end}}>{{.Text}}</div>{{end}}{{end}}
+{{define "log-lines"}}{{range .}}<div{{if or .Err .Cursor}} class="{{if .Err}}err{{end}}{{if .Cursor}} cursor{{end}}"{{end}}>{{range .Spans}}{{template "log-span" .}}{{end}}</div>{{end}}{{end}}
+
+{{define "log-span"}}{{if .Class}}<span class="{{.Class}}"{{if or .FG .BG}} style="{{if .FG}}--ink: {{.FG}}{{end}}{{if and .FG .BG}}; {{end}}{{if .BG}}--fill: {{.BG}}{{end}}"{{end}}>{{.Text}}</span>{{else}}{{.Text}}{{end}}{{end}}
 
 {{define "toggle-toast"}}<div class="t"><span class="dot {{if .Enabled}}ok{{else}}off{{end}}" aria-hidden="true"></span>Schedule {{if .Enabled}}enabled{{else}}disabled{{end}}: <b>{{template "job-name" .}}</b></div>{{end}}

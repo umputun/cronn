@@ -5,9 +5,12 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net/url"
+	"strings"
 	"sync"
 	"time"
 
+	log "github.com/go-pkgz/lgr"
 	"github.com/jmoiron/sqlx"
 	_ "modernc.org/sqlite" // sqlite driver
 
@@ -67,7 +70,17 @@ type SQLiteStore struct {
 
 // NewSQLiteStore creates a new SQLite store and initializes the database
 func NewSQLiteStore(dbPath string) (*SQLiteStore, error) {
-	db, err := sqlx.Open("sqlite", dbPath)
+	// by default the driver writes time.Time.String(), which ends with the zone name. Go cannot parse names
+	// like +0330 back, so times are stored with the numeric offset only
+	dsn := dbPath
+	if dsn == "" || strings.HasPrefix(dsn, "?") {
+		dsn = "file:" + url.PathEscape(dsn) // the driver reads parameters only after a non-empty name
+	}
+	sep := "?"
+	if strings.Contains(dsn, "?") {
+		sep = "&"
+	}
+	db, err := sqlx.Open("sqlite", dsn+sep+"_time_format=sqlite")
 	if err != nil {
 		return nil, fmt.Errorf("failed to open database: %w", err)
 	}
@@ -176,7 +189,50 @@ func (s *SQLiteStore) migrate(ctx context.Context) error {
 			return fmt.Errorf("failed to add %s.%s column: %w", c.table, c.column, err)
 		}
 	}
-	return s.backfillLastResult(ctx)
+	rewriteErr := s.dropZoneNames(ctx)
+	if rewriteErr != nil {
+		log.Printf("[WARN] %v", rewriteErr) // jobs run without it, and the next start tries again
+	}
+	if err := s.backfillLastResult(ctx); err != nil {
+		if rewriteErr == nil {
+			return err
+		}
+		log.Printf("[WARN] %v", err) // it reads the times that were not rewritten
+	}
+	return nil
+}
+
+// dropZoneNames rewrites times stored as time.Time.String(), "2026-09-29 16:00:00.5 +0330 +0330 m=+1.25", to the format
+// the store writes now, "2026-09-29 16:00:00.5+03:30", so rows with a zone name Go cannot parse become readable
+func (s *SQLiteStore) dropZoneNames(ctx context.Context) error {
+	columns := map[string][]string{
+		"jobs":       {"next_run", "last_run", "created_at", "updated_at"},
+		"executions": {"started_at", "finished_at"},
+	}
+	for table, cols := range columns {
+		for _, col := range cols {
+			// an UPDATE needs a writable database even when no row matches
+			old := col + " GLOB '????-??-?? ??:??:* [+-][0-9][0-9][0-9][0-9] *'"
+			var found bool
+			err := s.db.QueryRowContext(ctx, fmt.Sprintf("SELECT EXISTS(SELECT 1 FROM %s WHERE %s)", table, old)).Scan(&found)
+			if err != nil {
+				return fmt.Errorf("failed to check times in %s.%s: %w", table, col, err)
+			}
+			if !found {
+				continue
+			}
+
+			// the time starts at position 12, and sp is the length of it with the space before the offset
+			sp := fmt.Sprintf("instr(substr(%s, 12), ' ')", col)
+			query := fmt.Sprintf(`UPDATE %[1]s
+				SET %[2]s = substr(%[2]s, 1, 10 + %[3]s) || substr(%[2]s, 12 + %[3]s, 3) || ':' || substr(%[2]s, 15 + %[3]s, 2)
+				WHERE %[4]s`, table, col, sp, old)
+			if _, err = s.db.ExecContext(ctx, query); err != nil {
+				return fmt.Errorf("failed to rewrite times in %s.%s: %w", table, col, err)
+			}
+		}
+	}
+	return nil
 }
 
 // backfillLastResult fills last_exit_code and last_duration of jobs that have none from their latest retained

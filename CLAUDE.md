@@ -393,6 +393,7 @@ Times are stored with a numeric offset and no zone name (`_time_format=sqlite` i
 - Without `max_postpone`: job skipped if conditions not met
 - With `max_postpone`: waits up to deadline, checking at `check_interval` (default: 30s)
 - Deadline reached: job executes regardless of conditions
+- A scheduled run checks the disabled state before the wait and again after it, so a job still disabled when the wait ends is skipped
 
 ## Service Architecture Details
 

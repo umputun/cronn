@@ -727,6 +727,7 @@ When conditions are not met:
 - Without `max_postpone`: Job is skipped
 - With `max_postpone`: Job waits up to the specified duration, checking periodically
 - If deadline is reached: Job executes regardless of conditions
+- If the job is disabled in the dashboard when the wait ends: the scheduled run is skipped
 
 Example configurations:
 ```yaml

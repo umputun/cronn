@@ -467,19 +467,17 @@ func (s *Scheduler) jobFuncWithEditedCommand(ctx context.Context, r crontab.JobS
 
 func (s *Scheduler) jobFuncWithTime(ctx context.Context, r crontab.JobSpec, sched Schedule, customTime *time.Time) cron.FuncJob {
 	return func() {
-		// check if job is disabled via web UI
-		if s.IsJobDisabled != nil && s.IsJobDisabled(s.jobIDFromCommand(r.Command)) {
-			log.Printf("[INFO] job disabled, skipping: %s", s.jobDescription(r))
+		jobDesc := s.jobDescription(r)
+		if s.skipDisabled(r.Command, jobDesc) {
 			return
 		}
-
-		jobDesc := s.jobDescription(r)
 		jobRepeater := s.getJobRepeater(r.Repeater)
 
 		// check conditions if configured
 		if r.Conditions != nil {
 			shouldExecute := s.waitForConditions(ctx, *r.Conditions, jobDesc)
-			if !shouldExecute {
+			// the wait can take hours, and the job can be disabled meanwhile
+			if !shouldExecute || s.skipDisabled(r.Command, jobDesc) {
 				return
 			}
 		}
@@ -492,6 +490,14 @@ func (s *Scheduler) jobFuncWithTime(ctx context.Context, r crontab.JobSpec, sche
 		}
 		log.Printf("[INFO] next: %s, %s", sched.Next(time.Now()).Format(time.RFC3339), jobDesc)
 	}
+}
+
+func (s *Scheduler) skipDisabled(command, jobDesc string) bool {
+	if s.IsJobDisabled == nil || !s.IsJobDisabled(s.jobIDFromCommand(command)) {
+		return false
+	}
+	log.Printf("[INFO] job disabled, skipping: %s", jobDesc)
+	return true
 }
 
 // newWebCapture returns the capture for the web log, or nil when ExecMaxLogLines disables it.
@@ -901,13 +907,13 @@ func (s *Scheduler) waitForConditions(ctx context.Context, cond conditions.Confi
 		case <-ticker.C:
 			met, reason = s.ConditionChecker.Check(cond)
 			if met {
-				log.Printf("[INFO] conditions met, executing postponed job: %s", jobDesc)
+				log.Printf("[INFO] conditions met: %s", jobDesc)
 				return true
 			}
 			log.Printf("[DEBUG] conditions not met yet: %s, reason: %s", jobDesc, reason)
 
 		case <-deadlineTimer.C:
-			log.Printf("[WARN] max postpone reached, executing anyway: %s", jobDesc)
+			log.Printf("[WARN] max postpone reached: %s", jobDesc)
 			return true
 
 		case <-ctx.Done():

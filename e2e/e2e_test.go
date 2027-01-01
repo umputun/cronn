@@ -450,6 +450,13 @@ func noHorizontalScroll(t *testing.T, page playwright.Page) bool {
 	return evalBool(t, page, `() => document.documentElement.scrollWidth <= document.documentElement.clientWidth`)
 }
 
+// waitURL waits for the page to be at url, a string or a regexp. page.WaitForURL can miss the load event of a
+// fast page and time out.
+func waitURL(t *testing.T, page playwright.Page, url any) {
+	t.Helper()
+	require.NoError(t, playwright.NewPlaywrightAssertions(10000).Page(page).ToHaveURL(url))
+}
+
 // waitVisible waits for locator to become visible
 func waitVisible(t *testing.T, loc playwright.Locator) {
 	t.Helper()
@@ -507,7 +514,7 @@ func gotoJob(t *testing.T, page playwright.Page, id, query string) {
 
 func waitJobPage(t *testing.T, page playwright.Page, id string) {
 	t.Helper()
-	require.NoError(t, page.WaitForURL(regexp.MustCompile(`/jobs/`+id)))
+	waitURL(t, page, regexp.MustCompile(`/jobs/`+id))
 	waitVisible(t, page.Locator("#jp"))
 	got, err := page.Locator("#jp").GetAttribute("data-job-id")
 	require.NoError(t, err)

@@ -197,6 +197,7 @@ func main() {
 			Version:            revision,
 			ManualTrigger:      manualTrigger,
 			RunStopper:         cronService,
+			NextRuns:           cronService,
 			JobsProvider:       crontabParser,
 			PasswordHash:       opts.Web.PasswordHash,
 			LoginTTL:           opts.Web.LoginTTL,

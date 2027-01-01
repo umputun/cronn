@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -12,6 +13,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/go-pkgz/repeater"
@@ -2088,6 +2090,152 @@ func TestScheduler_reload(t *testing.T) {
 			return len(mockParser.ListCalls()) == 2
 		}, time.Second, 10*time.Millisecond, "second change should be processed")
 	})
+}
+
+func TestScheduler_loadFromFileParser(t *testing.T) {
+	valid := []crontab.JobSpec{{Spec: "@every 1h", Command: "echo one"}, {Spec: "0 * * * *", Command: "echo two"}}
+
+	tests := []struct {
+		name    string
+		jobs    []crontab.JobSpec
+		listErr error
+		want    []string
+		wantErr string
+	}{
+		{name: "valid update replaces the jobs", jobs: []crontab.JobSpec{{Spec: "@daily", Command: "echo three"}}, want: []string{"@daily"}},
+		{name: "empty update removes the jobs", want: []string{}},
+		{name: "invalid first schedule keeps the running jobs", wantErr: "can't parse @every 5", want: []string{"@every 1h", "0 * * * *"},
+			jobs: []crontab.JobSpec{{Spec: "@every 5", Command: "echo bad"}, {Spec: "@daily", Command: "echo three"}}},
+		{name: "invalid last schedule keeps the running jobs", wantErr: "can't parse @every 5", want: []string{"@every 1h", "0 * * * *"},
+			jobs: []crontab.JobSpec{{Spec: "@daily", Command: "echo three"}, {Spec: "@every 5", Command: "echo bad"}}},
+		{name: "unreadable file keeps the running jobs", listErr: errors.New("oh oh"), wantErr: "oh oh", want: []string{"@every 1h", "0 * * * *"}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			jobs, listErr := valid, error(nil)
+			parser := &mocks.CrontabParserMock{
+				StringFunc: func() string { return "test.crontab" },
+				ListFunc:   func() ([]crontab.JobSpec, error) { return jobs, listErr },
+			}
+			s := &Scheduler{Cron: cron.New(), CrontabParser: parser}
+			require.NoError(t, s.loadFromFileParser(t.Context()))
+
+			jobs, listErr = tt.jobs, tt.listErr
+			err := s.loadFromFileParser(t.Context())
+			if tt.wantErr != "" {
+				require.ErrorContains(t, err, tt.wantErr)
+			} else {
+				require.NoError(t, err)
+			}
+
+			want := []cron.Schedule{}
+			for _, spec := range tt.want {
+				sched, perr := cron.ParseStandard(spec)
+				require.NoError(t, perr)
+				want = append(want, sched)
+			}
+			entries := s.Entries()
+			got := make([]cron.Schedule, 0, len(entries))
+			for _, e := range entries {
+				got = append(got, e.Schedule)
+			}
+			assert.ElementsMatch(t, want, got)
+		})
+	}
+}
+
+func TestScheduler_NextRuns(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		jobs := []crontab.JobSpec{
+			{Spec: "@every 1h", Command: "echo every"},
+			{Spec: "@every 3h", Command: "echo every"},
+			{Spec: "0 0 30 2 *", Command: "echo never"},
+		}
+		s := &Scheduler{
+			Cron: cron.New(),
+			CrontabParser: &mocks.CrontabParserMock{
+				StringFunc: func() string { return "test.crontab" },
+				ListFunc:   func() ([]crontab.JobSpec, error) { return jobs, nil },
+			},
+			IsJobDisabled: func(string) bool { return true },
+		}
+		require.NoError(t, s.loadFromFileParser(t.Context()))
+		assert.Empty(t, s.NextRuns(), "no times before the start")
+
+		start := time.Now()
+		s.Start()
+		defer s.Stop()
+		want := map[JobKey]time.Time{
+			{Command: "echo every", Schedule: "@every 1h"}: start.Add(time.Hour),
+			{Command: "echo every", Schedule: "@every 3h"}: start.Add(3 * time.Hour),
+		}
+		equal := func(want map[JobKey]time.Time) {
+			t.Helper()
+			got := s.NextRuns()
+			require.Len(t, got, len(want))
+			for key, next := range want {
+				assert.WithinDuration(t, next, got[key], 0, "%v", key)
+			}
+		}
+
+		synctest.Wait()
+		equal(want)
+		time.Sleep(40 * time.Minute)
+		equal(want)
+		time.Sleep(30 * time.Minute)
+		want[JobKey{Command: "echo every", Schedule: "@every 1h"}] = start.Add(2 * time.Hour)
+		equal(want)
+	})
+}
+
+func TestScheduler_ManualTriggerInvalidCrontab(t *testing.T) {
+	const command = "echo manual"
+	tests := []struct {
+		name    string
+		jobs    []crontab.JobSpec
+		listErr error
+		want    int
+	}{
+		{name: "unreadable file runs the scheduled job", listErr: errors.New("failed to parse YAML"), want: 1},
+		{name: "invalid schedule of the job runs the scheduled job", jobs: []crontab.JobSpec{{Spec: "@every 5", Command: command}}, want: 1},
+		{name: "invalid schedule of another job runs the scheduled job", jobs: []crontab.JobSpec{{Spec: "@every 5", Command: "echo bad"}}, want: 1},
+		{name: "job removed from a valid file does not run", jobs: []crontab.JobSpec{{Spec: "@daily", Command: "echo other"}}, want: 0},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			jobs, listErr := []crontab.JobSpec{{Spec: "@yearly", Command: command, Name: "Manual"}}, error(nil)
+			events := &mocks.JobEventHandlerMock{OnJobStartFunc: func(request.OnJobStart) {}, OnJobCompleteFunc: func(request.OnJobComplete) {}}
+			trigger := make(chan ManualJobRequest, 1)
+			s := &Scheduler{
+				Cron: cron.New(),
+				CrontabParser: &mocks.CrontabParserMock{
+					StringFunc: func() string { return "test.crontab" },
+					ListFunc:   func() ([]crontab.JobSpec, error) { return jobs, listErr },
+				},
+				ManualTrigger:   trigger,
+				Resumer:         resumer.New("", false),
+				DeDup:           NewDeDup(false),
+				JobEventHandler: events,
+				Stdout:          io.Discard,
+				Repeater:        repeater.New(&strategy.Once{}),
+			}
+			require.NoError(t, s.loadFromFileParser(t.Context()))
+			jobs, listErr = tt.jobs, tt.listErr
+
+			trigger <- ManualJobRequest{JobID: s.jobIDFromCommand(command), Command: command}
+			close(trigger)
+			s.listenForManualTriggers(t.Context())
+
+			if tt.want > 0 {
+				require.Eventually(t, func() bool { return len(events.OnJobCompleteCalls()) == tt.want }, 5*time.Second, 10*time.Millisecond)
+				assert.Equal(t, "@yearly", events.OnJobStartCalls()[0].Req.Schedule)
+				return
+			}
+			assert.Never(t, func() bool { return len(events.OnJobStartCalls()) > 0 }, 200*time.Millisecond, 20*time.Millisecond)
+		})
+	}
 }
 
 func TestScheduler_resumeInterrupted(t *testing.T) {

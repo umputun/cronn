@@ -254,7 +254,7 @@ Job events update memory immediately via `JobEventHandler`, but persist only whe
 - `migrate()` adds missing columns, then `dropZoneNames` rewrites times that carry a zone name, then `backfillLastResult`, which reads those times, fills `last_exit_code`/`last_duration` of jobs whose code is NULL from their latest retained execution. It runs on every start and never touches a known value, so an interrupted upgrade still recovers
 - `loadJobsFromDB()` handles empty timestamps gracefully
 - Recalculates NextRun for jobs missing schedule calculations
-- Uses `schedule.Next(time.Now())` to compute next execution
+- Next run times come from the scheduler, or from `schedule.Next(time.Now())` for a job it does not have
 
 ## YAML Configuration Architecture
 
@@ -351,7 +351,10 @@ This prevents port conflicts and ensures clean restarts.
 ## Known Issues and Solutions
 
 ### NextRun Calculation
-Must parse schedule and call `schedule.Next(time.Now())` after job events to update next run time.
+The dashboard takes next run times from the scheduler (`NextRunsProvider`, `Scheduler.NextRuns`, read from the cron entries by command and schedule). `schedule.Next(time.Now())` is only the fallback for a job the scheduler does not have: for an `@every` job it gives a full interval from now on each call, so the shown time never gets closer.
+
+### Invalid Crontab on Reload
+`readJobs` parses every schedule before `loadFromFileParser` touches the cron entries, and `loadJobsFromCrontab` does the same for the dashboard, so an invalid file changes neither. A manual run reads the file too and falls back to the scheduled jobs while it is invalid.
 
 ### Event Processing
 JobEventHandler must be properly wired in main.go for events to flow from scheduler to web UI.

@@ -41,10 +41,12 @@ const (
 )
 
 var (
-	e2ePort     = envOr("E2E_PORT", "18080")
-	authPort    = envOr("E2E_AUTH_PORT", "18081")
-	baseURL     = "http://localhost:" + e2ePort
-	authBaseURL = "http://localhost:" + authPort
+	e2ePort       = envOr("E2E_PORT", "18080")
+	authPort      = envOr("E2E_AUTH_PORT", "18081")
+	reloadPort    = envOr("E2E_RELOAD_PORT", "18082")
+	baseURL       = "http://localhost:" + e2ePort
+	authBaseURL   = "http://localhost:" + authPort
+	reloadBaseURL = "http://localhost:" + reloadPort
 )
 
 // auth server constants (separate server for auth tests to avoid rate limiting main tests)
@@ -80,9 +82,9 @@ func TestMain(m *testing.M) {
 	// clean old test data
 	_ = os.Remove(testDBPath)
 
-	for _, port := range []string{e2ePort, authPort} {
+	for _, port := range []string{e2ePort, authPort, reloadPort} {
 		if err := checkPortFree(port); err != nil {
-			fmt.Printf("port %s is in use, set E2E_PORT / E2E_AUTH_PORT to free ports: %v\n", port, err)
+			fmt.Printf("port %s is in use, set E2E_PORT / E2E_AUTH_PORT / E2E_RELOAD_PORT to free ports: %v\n", port, err)
 			os.Exit(1)
 		}
 	}

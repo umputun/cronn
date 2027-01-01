@@ -11,8 +11,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/cronn/app/crontab"
+	"github.com/umputun/cronn/app/service"
 	"github.com/umputun/cronn/app/service/request"
 	"github.com/umputun/cronn/app/web/enums"
+	"github.com/umputun/cronn/app/web/mocks"
 	"github.com/umputun/cronn/app/web/persistence"
 )
 
@@ -694,6 +696,51 @@ func TestServer_loadJobsFromCrontab_ProviderError(t *testing.T) {
 	job := server.jobs[initialJobID]
 	assert.Equal(t, "echo existing", job.Command)
 	assert.Equal(t, "0 * * * *", job.Schedule)
+}
+
+func TestServer_loadJobsFromCrontab_InvalidSchedule(t *testing.T) {
+	crontabFile := filepath.Join(t.TempDir(), "crontab")
+	require.NoError(t, os.WriteFile(crontabFile, []byte("0 * * * * echo one\n@daily echo two\n"), 0o600))
+	server, err := New(Config{DBPath: filepath.Join(t.TempDir(), "test.db"), UpdateInterval: time.Minute,
+		JobsProvider: crontab.New(crontabFile, 0, nil)})
+	require.NoError(t, err)
+	defer server.store.Close()
+	require.NoError(t, server.loadJobsFromCrontab())
+
+	require.NoError(t, os.WriteFile(crontabFile, []byte("@hourly echo three\n@every 5 echo one\n"), 0o600))
+	require.ErrorContains(t, server.loadJobsFromCrontab(), `failed to parse schedule "@every 5" for command "echo one"`)
+
+	assert.Len(t, server.jobs, 2)
+	assert.Equal(t, "0 * * * *", server.jobs[HashCommand("echo one")].Schedule)
+	assert.Contains(t, server.jobs, HashCommand("echo two"))
+}
+
+func TestServer_updateNextRun(t *testing.T) {
+	scheduled := time.Now().Add(17 * time.Second)
+	provider := &mocks.NextRunsProviderMock{NextRunsFunc: func() map[service.JobKey]time.Time {
+		return map[service.JobKey]time.Time{{Command: "echo tick", Schedule: "@every 1h"}: scheduled}
+	}}
+
+	tests := []struct {
+		name     string
+		provider NextRunsProvider
+		job      persistence.JobInfo
+		want     time.Time
+	}{
+		{"scheduled job", provider, persistence.JobInfo{Command: "echo tick", Schedule: "@every 1h"}, scheduled},
+		{"job with another schedule", provider, persistence.JobInfo{Command: "echo tick", Schedule: "@every 2h"}, time.Now().Add(2 * time.Hour)},
+		{"job not scheduled", provider, persistence.JobInfo{Command: "echo new", Schedule: "@every 1h"}, time.Now().Add(time.Hour)},
+		{"no provider", nil, persistence.JobInfo{Command: "echo tick", Schedule: "@every 1h"}, time.Now().Add(time.Hour)},
+		{"invalid schedule", provider, persistence.JobInfo{Command: "echo bad", Schedule: "@every 5"}, time.Time{}},
+		{"no schedule", provider, persistence.JobInfo{Command: "echo none"}, time.Time{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			server := newHandlersTestServer(t, Config{NextRuns: tt.provider})
+			server.updateNextRun(&tt.job, server.scheduledRuns())
+			assert.WithinDuration(t, tt.want, tt.job.NextRun, 5*time.Second)
+		})
+	}
 }
 
 func TestServer_filterJobs(t *testing.T) {

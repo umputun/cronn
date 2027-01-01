@@ -9,6 +9,7 @@ import (
 
 	log "github.com/go-pkgz/lgr"
 
+	"github.com/umputun/cronn/app/service"
 	"github.com/umputun/cronn/app/service/request"
 	"github.com/umputun/cronn/app/web/enums"
 	"github.com/umputun/cronn/app/web/persistence"
@@ -92,13 +93,14 @@ func (s *Server) loadJobsFromDB() {
 		return
 	}
 
+	scheduled := s.scheduledRuns()
 	s.jobsMu.Lock()
 	defer s.jobsMu.Unlock()
 
 	for _, job := range jobs {
 		// calculate next run from schedule if not set
 		if job.NextRun.IsZero() {
-			s.updateNextRun(&job)
+			s.updateNextRun(&job, scheduled)
 		}
 
 		s.jobs[job.ID] = job
@@ -106,7 +108,8 @@ func (s *Server) loadJobsFromDB() {
 	}
 }
 
-// loadJobsFromCrontab loads jobs from crontab file
+// loadJobsFromCrontab loads jobs from crontab file. A file with an invalid schedule changes nothing, as the
+// scheduler rejects it too and goes on with the jobs it has.
 func (s *Server) loadJobsFromCrontab() error {
 	if s.jobsProvider == nil {
 		return fmt.Errorf("cannot load jobs: JobsProvider not configured")
@@ -117,6 +120,13 @@ func (s *Server) loadJobsFromCrontab() error {
 		return fmt.Errorf("failed to load job specifications from provider: %w", err)
 	}
 
+	for _, spec := range specs {
+		if _, err := s.parser.Parse(spec.Spec); err != nil {
+			return fmt.Errorf("failed to parse schedule %q for command %q: %w", spec.Spec, spec.Command, err)
+		}
+	}
+
+	scheduled := s.scheduledRuns()
 	s.jobsMu.Lock()
 	// mark all jobs as potentially removed
 	oldJobs := make(map[string]bool)
@@ -127,29 +137,20 @@ func (s *Server) loadJobsFromCrontab() error {
 	for idx, spec := range specs {
 		id := HashCommand(spec.Command)
 
-		// parse schedule for next run calculation
-		schedule, err := s.parser.Parse(spec.Spec)
-		if err != nil {
-			log.Printf("[WARN] failed to parse schedule %q for command %q: %v", spec.Spec, spec.Command, err)
-			continue
-		}
-
 		// update or create job
-		if job, exists := s.jobs[id]; exists {
+		job, exists := s.jobs[id]
+		if exists {
 			job.Name = spec.Name
 			job.Schedule = spec.Spec
-			job.NextRun = schedule.Next(time.Now())
 			job.UpdatedAt = time.Now()
 			job.SortIndex = idx // update sort index in case order changed
 			delete(oldJobs, id)
-			s.jobs[id] = job
 		} else {
-			s.jobs[id] = persistence.JobInfo{
+			job = persistence.JobInfo{
 				ID:         id,
 				Name:       spec.Name,
 				Command:    spec.Command,
 				Schedule:   spec.Spec,
-				NextRun:    schedule.Next(time.Now()),
 				LastStatus: enums.JobStatusIdle,
 				Enabled:    true,
 				CreatedAt:  time.Now(),
@@ -157,6 +158,8 @@ func (s *Server) loadJobsFromCrontab() error {
 				SortIndex:  idx,
 			}
 		}
+		s.updateNextRun(&job, scheduled)
+		s.jobs[id] = job
 	}
 
 	// remove jobs that no longer exist
@@ -249,6 +252,7 @@ func (s *Server) handleJobEvent(event JobEvent) {
 		s.recordExecutionAndCleanup(id, event, runStatus)
 	}
 
+	scheduled := s.scheduledRuns()
 	s.jobsMu.Lock()
 	defer s.jobsMu.Unlock()
 	job, exists := s.jobs[id]
@@ -264,7 +268,7 @@ func (s *Server) handleJobEvent(event JobEvent) {
 			Enabled:    true,
 		}
 		// calculate next run for new job
-		s.updateNextRun(&job)
+		s.updateNextRun(&job, scheduled)
 		if !job.NextRun.IsZero() {
 			log.Printf("[DEBUG] calculated NextRun for new job %s: %v", event.Command, job.NextRun)
 		} else {
@@ -297,7 +301,7 @@ func (s *Server) handleJobEvent(event JobEvent) {
 		job.LastExitCode = &event.ExitCode
 		job.LastDuration = event.FinishedAt.Sub(event.StartedAt)
 		if job.Enabled {
-			s.updateNextRun(&job)
+			s.updateNextRun(&job, scheduled)
 		}
 	}
 	job.UpdatedAt = time.Now()
@@ -331,8 +335,21 @@ func (s *Server) recordExecutionAndCleanup(jobID string, event JobEvent, status 
 	}
 }
 
-// updateNextRun updates the next run time for a job based on its schedule
-func (s *Server) updateNextRun(job *persistence.JobInfo) {
+// scheduledRuns returns the scheduler's next run times, nil without a scheduler
+func (s *Server) scheduledRuns() map[service.JobKey]time.Time {
+	if s.nextRuns == nil {
+		return nil
+	}
+	return s.nextRuns.NextRuns()
+}
+
+// updateNextRun sets the job's next run time to the scheduled one. A job the scheduler does not have gets
+// the time its schedule gives from now.
+func (s *Server) updateNextRun(job *persistence.JobInfo, scheduled map[service.JobKey]time.Time) {
+	if next, ok := scheduled[service.JobKey{Command: job.Command, Schedule: job.Schedule}]; ok {
+		job.NextRun = next
+		return
+	}
 	if job.Schedule == "" {
 		return
 	}

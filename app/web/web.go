@@ -59,6 +59,7 @@ type Server struct {
 	loginTTL           time.Duration                   // session TTL
 	manualTrigger      chan<- service.ManualJobRequest // channel to send manual trigger requests to scheduler
 	runStopper         RunStopper                      // stops runs in progress; nil disables stopping
+	nextRuns           NextRunsProvider                // next run times from the scheduler
 	csrfProtection     *http.CrossOriginProtection     // csrf protection for POST endpoints
 	sessions           map[string]session              // active user sessions
 	sessionsMu         sync.Mutex                      // protects sessions map
@@ -88,6 +89,14 @@ type JobsProvider interface {
 // microseconds; it reports false when that run is not in progress
 type RunStopper interface {
 	StopRun(command string, start int64) bool
+}
+
+//go:generate moq -out mocks/next_runs_provider.go -pkg mocks -skip-ensure -fmt goimports . NextRunsProvider
+
+// NextRunsProvider returns the scheduler's own next run times. They can't be derived from the schedule alone:
+// an "@every" interval counts from the moment the job was scheduled or last fired.
+type NextRunsProvider interface {
+	NextRuns() map[service.JobKey]time.Time
 }
 
 // Persistence defines storage operations for job management
@@ -183,6 +192,7 @@ type Config struct {
 	Version            string
 	ManualTrigger      chan<- service.ManualJobRequest // channel for sending manual trigger requests
 	RunStopper         RunStopper                      // stops runs in progress, nil disables stopping
+	NextRuns           NextRunsProvider                // next run times, nil computes them from the schedules
 	JobsProvider       JobsProvider                    // interface for loading job specifications
 	PasswordHash       string                          // bcrypt hash for basic auth (empty to disable)
 	LoginTTL           time.Duration                   // session TTL, defaults to 24h if not set
@@ -291,6 +301,7 @@ func New(cfg Config) (*Server, error) {
 		loginTTL:           loginTTL,
 		manualTrigger:      cfg.ManualTrigger,
 		runStopper:         cfg.RunStopper,
+		nextRuns:           cfg.NextRuns,
 		csrfProtection:     csrfProtection,
 		disableManual:      cfg.DisableManual,
 		disableCommandEdit: cfg.DisableCommandEdit,

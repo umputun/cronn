@@ -18,7 +18,8 @@ prep_site:
 	rm -rf site/site && mkdir -p site/site
 	cp -fv site/docs/index.html site/site/
 	cp -fv site/docs/favicon.png site/docs/icon.png site/docs/logo.png site/site/
-	cp -rv site/docs/screenshots site/site/
+	cp -rv site/docs/screenshots site/docs/demo site/site/
+	site/fetch-demo.sh "$(CURDIR)/site/site/demo"
 	# build mkdocs into site/site/docs/
 	cd site && (test -d .venv || python3 -m venv .venv) && . .venv/bin/activate && pip install -r requirements.txt && mkdocs build
 

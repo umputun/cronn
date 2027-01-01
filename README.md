@@ -307,7 +307,7 @@ Both formats support the same template variables.
 
 ## Web Dashboard
 
-Cronn includes a modern web dashboard for monitoring and managing cron jobs. The web UI provides:
+Cronn includes a modern web dashboard for monitoring and managing cron jobs. You can [try it in your browser](https://cronn.umputun.dev/demo/) without installing anything. The web UI provides:
 
 ### Features
 

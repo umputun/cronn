@@ -1,0 +1,31 @@
+jobs:
+  - name: Clock
+    spec: "@every 15s"
+    command: echo "$(date '+%H:%M:%S'), up $(cut -d. -f1 /proc/uptime) seconds"
+
+  - name: Memory and disk
+    spec: "* * * * *"
+    command: free -m && df -h /tmp
+
+  - name: Flaky sync
+    spec: "@every 40s"
+    command: |
+      echo "connecting to warehouse"
+      [ $(( $(date +%s) % 3 )) -ne 0 ] || { echo "connection refused"; exit 1; }
+      echo "synced"
+
+  - name: Import orders
+    spec: "0 6 * * *"
+    command: for i in $(seq 1 30); do echo "imported batch $i of 30"; sleep 1; done
+
+  - name: Nightly backup
+    spec: "30 2 * * *"
+    command: tar -czf /tmp/etc-{{.YYYYMMDD}}.tar.gz /etc && ls -lh /tmp/etc-*.gz
+
+  - name: Sales report
+    spec: "0 18 * * 1-5"
+    command: echo "report for business day {{.WYYYYMMDD}}"
+
+  - name: About this machine
+    spec: "@hourly"
+    command: uname -a; grep -m1 MemTotal /proc/meminfo; ps | head -20

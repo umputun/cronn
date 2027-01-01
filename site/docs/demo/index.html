@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Try cronn in your browser</title>
+<meta name="description" content="Run cronn and its web dashboard inside a browser tab, with jobs you can start, stop and edit.">
+<link rel="canonical" href="https://cronn.umputun.dev/demo/">
+<link rel="icon" type="image/png" href="../favicon.png">
+<link rel="stylesheet" href="demo.css">
+<script type="module" src="demo.js"></script>
+</head>
+<body>
+<main>
+  <section class="stage" aria-label="cronn dashboard">
+    <div id="intro">
+      <h1>Try cronn in your browser</h1>
+      <p>Starts a small Linux machine in this tab and runs the latest <a href="../">cronn</a> release in it with the crontab shown here. The jobs really run, and you can start, stop and edit them.</p>
+      <button id="start" type="button" disabled>Start cronn</button>
+      <p id="progress" role="status" hidden></p>
+      <p id="problem" class="bad" role="alert" hidden></p>
+      <p class="note">About 12 MB to download. Nothing leaves your computer, and closing the tab removes it all. The jobs have no network access. Linux comes from <a href="https://github.com/pithings/unkernel/tree/8c60aa603a3e57e385b2abc7217702faf9a6cf81">unkernel</a> under <a href="https://github.com/pithings/unkernel/blob/8c60aa603a3e57e385b2abc7217702faf9a6cf81/THIRD-PARTY.md">GPL-2.0 and other licenses</a>.</p>
+    </div>
+    <iframe id="dashboard" title="cronn dashboard" hidden></iframe>
+  </section>
+  <aside>
+    <div class="bar"><h2><label for="crontab">crontab.yml</label></h2><button id="save" type="button" autocomplete="off" disabled>Save</button></div>
+    <textarea id="crontab" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
+    <div class="bar"><h2 id="log-title">cronn output</h2></div>
+    <div id="log" tabindex="0" role="log" aria-labelledby="log-title"></div>
+  </aside>
+</main>
+</body>
+</html>

@@ -1,0 +1,30 @@
+:root { --bg: #f4f5f7; --panel: #fff; --line: #e1e4e8; --text: #15181c; --mut: #5c6470; --acc: #2f6fdb; --on-acc: #fff; --fail: #d93f3c; --log-bg: #fbfbfc;
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif; --mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace; color-scheme: light; }
+[data-theme="dark"] { --bg: #17191e; --panel: #1e2128; --line: #2a2e36; --text: #e6e8ec; --mut: #a0a7b2; --acc: #5b9cf5; --on-acc: #101216; --fail: #f2605c; --log-bg: #13151a; color-scheme: dark; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 var(--sans); }
+main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 30%); height: 100dvh; }
+.stage { display: grid; min-width: 0; }
+iframe { width: 100%; height: 100%; border: 0; }
+#intro { align-self: center; justify-self: center; max-width: 480px; padding: 24px; }
+h1 { font-size: 26px; line-height: 1.25; margin: 0 0 12px; }
+h2 { font: 600 13px var(--sans); margin: 0; }
+#intro p { margin: 0 0 20px; }
+#intro .note { color: var(--mut); font-size: 13px; margin: 0; }
+button { font: 600 13px var(--sans); color: var(--on-acc); background: var(--acc); border: 0; border-radius: 6px; padding: 5px 12px; cursor: pointer; }
+#start { font-size: 15px; padding: 10px 20px; margin-bottom: 20px; }
+button:disabled { opacity: .45; cursor: default; }
+a { color: var(--acc); }
+:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.bad { color: var(--fail); }
+aside { display: grid; grid-template-rows: auto minmax(0, 3fr) auto minmax(0, 2fr); min-width: 0; min-height: 0; border-left: 1px solid var(--line); background: var(--panel); }
+.bar { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 12px; }
+textarea, #log { width: 100%; min-width: 0; border: solid var(--line); border-width: 1px 0; margin: 0; padding: 10px 12px; background: var(--log-bg); color: var(--text); font: 12px/1.55 var(--mono); overflow: auto; }
+textarea { resize: none; }
+textarea:focus-visible, #log:focus-visible { outline-offset: -2px; }
+#log { border-bottom: 0; white-space: pre; color: var(--mut); }
+@media (max-width: 900px) {
+  main { grid-template: 75dvh 70dvh / minmax(0, 1fr); height: auto; }
+  aside { border-left: 0; border-top: 1px solid var(--line); }
+}

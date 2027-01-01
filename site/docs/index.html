@@ -171,9 +171,12 @@
 
         .hero-links {
             display: flex;
-            gap: 20px;
+            flex-wrap: wrap;
+            gap: 8px 20px;
             font-size: 15px;
         }
+
+        .hero-links a { white-space: nowrap; }
 
         /* Quick example */
         .example-box {
@@ -533,6 +536,7 @@
                             <span>brew install umputun/apps/cronn</span>
                         </div>
                         <div class="hero-links">
+                            <a href="demo/">Live demo</a>
                             <a href="docs/">Read the docs</a>
                             <a href="https://github.com/umputun/cronn/releases">Download binary</a>
                             <a href="https://github.com/umputun/cronn">View source</a>
@@ -644,7 +648,7 @@
         <section class="dashboard-section">
             <div class="container">
                 <h2>Web Dashboard</h2>
-                <p>Enable with <code class="mono">--web.enabled</code>. Supports authentication, reverse proxy, multiple views.</p>
+                <p>Enable with <code class="mono">--web.enabled</code>. Supports authentication, reverse proxy, multiple views. <a href="demo/">Try it in your browser</a>.</p>
                 <div class="dashboard-preview single">
                     <figure>
                         <img src="screenshots/dashboard-dark-desktop.png" alt="Web dashboard">

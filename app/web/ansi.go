@@ -8,10 +8,14 @@ import (
 )
 
 // ansiCode matches one terminal escape sequence: a CSI one, its parameters and final byte captured, a
-// terminated string one (title, link), or a short one. A cut sequence matches as far as it goes
+// terminated string one (title, link), or a short one. An unterminated string one matches only its first two
+// bytes, so the text after it stays
 var ansiCode = regexp.MustCompile(`\x1b(?:\[([\x30-\x3f]*)[\x20-\x2f]*([\x40-\x7e]?)` +
 	`|[\]PX^_][^\x07\x1b]*(?:\x07|\x1b\\)` +
 	`|[\x20-\x2f]*[\x30-\x7e]?)`)
+
+// ansiCut matches a CSI sequence with no final byte yet at the end of a line
+var ansiCut = regexp.MustCompile(`\x1b(?:\[[\x20-\x3f]*)?$`)
 
 // logSpan is a part of a log line in one text style
 type logSpan struct {
@@ -26,11 +30,18 @@ type logSpan struct {
 type ansiStyle struct {
 	fg, bg                                string
 	bold, dim, italic, underline, inverse bool
+
+	cut string // start of a sequence the next line continues
 }
 
 // parse splits a line into styled spans and drops its escape sequences. The style it ends with applies to the
-// next line, as in a terminal
+// next line, as in a terminal. So does a cut sequence: output capture ends a line wherever a read from the job
+// ended, which can be inside one
 func (a *ansiStyle) parse(line string) []logSpan {
+	line = a.cut + line
+	cut := ansiCut.FindString(line)
+	line = strings.TrimSuffix(line, cut)
+
 	var spans []logSpan
 	add := func(text string) {
 		if text == "" {
@@ -50,11 +61,12 @@ func (a *ansiStyle) parse(line string) []logSpan {
 	for _, m := range ansiCode.FindAllStringSubmatchIndex(line, -1) {
 		add(line[pos:m[0]])
 		pos = m[1]
-		if m[4] >= 0 && line[m[4]:m[5]] == "m" {
+		if m[4] >= 0 && m[3] == m[4] && line[m[4]:m[5]] == "m" { // bytes between the two make it another code
 			a.apply(line[m[2]:m[3]])
 		}
 	}
 	add(line[pos:])
+	a.cut = cut
 	return spans
 }
 
@@ -65,23 +77,24 @@ func (a *ansiStyle) apply(params string) {
 	}
 	args := strings.Split(params, ";")
 	for i := 0; i < len(args); i++ {
-		if args[i] == "38" || args[i] == "48" {
-			color, used := a.extendedColor(args[i+1:])
-			switch {
-			case color == "":
-			case args[i] == "38":
-				a.fg = color
-			default:
-				a.bg = color
-			}
-			i += used
-			continue
-		}
 		if args[i] == "" {
 			args[i] = "0"
 		}
-		if code, err := strconv.Atoi(args[i]); err == nil {
+		code, err := strconv.Atoi(args[i])
+		if err != nil {
+			continue
+		}
+		if code != 38 && code != 48 && code != 58 {
 			a.applyCode(code)
+			continue
+		}
+		color, used := a.extendedColor(args[i+1:])
+		i += used
+		if color != "" && code == 38 {
+			a.fg = color
+		}
+		if color != "" && code == 48 {
+			a.bg = color
 		}
 	}
 }
@@ -120,13 +133,13 @@ func (a *ansiStyle) applyCode(code int) {
 	}
 }
 
-// extendedColor reads the arguments of a 38 or 48 code, 5;n or 2;r;g;b, and returns the color, empty if it is
-// invalid, with the number of arguments it took
+// extendedColor reads the arguments of a 38, 48 or 58 (underline color) code, 5;n or 2;r;g;b, and returns the
+// color, empty if it is invalid, with the number of arguments it took
 func (a *ansiStyle) extendedColor(args []string) (color string, used int) {
 	if len(args) == 0 {
 		return "", 0
 	}
-	count := map[string]int{"5": 1, "2": 3}[args[0]]
+	count := map[string]int{"5": 1, "2": 3}[strings.TrimLeft(args[0], "0")]
 	if count == 0 || len(args) <= count {
 		return "", len(args)
 	}

@@ -301,18 +301,19 @@ textarea.cmdin { height: auto; padding-top: 7px; padding-bottom: 7px; line-heigh
 .out-cmd { flex: none; padding: 6px 16px; font-size: 12px; color: var(--mut); border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .out-cmd b { font-weight: 500; }
 .log { flex: 1; min-height: 0; color: var(--log-text); font: 12px/1.6 var(--mono); overflow: auto; counter-reset: ln; padding: 8px 0; }
-.log div { padding: 0 14px 0 52px; position: relative; white-space: pre-wrap; overflow-wrap: anywhere; }
+.log div { min-height: 1.6em; padding: 0 14px 0 52px; position: relative; white-space: pre-wrap; overflow-wrap: anywhere; }
 .log div::before { counter-increment: ln; content: counter(ln); position: absolute; left: 0; width: 38px; text-align: right; color: var(--faint); opacity: .7; }
 .log div.err { color: var(--fail); background: color-mix(in srgb, var(--fail) 8%, transparent); }
 .log div.cursor::after { content: "▍"; color: var(--run); animation: blink 1s steps(2) infinite; }
 /* a job picks its colors for a terminal, not for this theme, so their lightness is held where they stay readable
-   on the log's background, and a fill is only a tint */
+   on the log's background, and a fill is only a tint, a weaker one under colored text */
 .log .fg-0 { --ink: light-dark(var(--log-text), var(--mut)); } .log .fg-1 { --ink: var(--fail); } .log .fg-2 { --ink: var(--ok); } .log .fg-3 { --ink: var(--warn); }
 .log .fg-4 { --ink: var(--acc); } .log .fg-5 { --ink: var(--magenta); } .log .fg-6 { --ink: var(--cyan); } .log .fg-7 { --ink: var(--log-text); }
 .log [class*="fg-"] { color: light-dark(oklch(from var(--ink) min(l, .5) c h), oklch(from var(--ink) max(l, .7) c h)); }
 .log .bg-0 { --fill: var(--mut); } .log .bg-1 { --fill: var(--fail); } .log .bg-2 { --fill: var(--ok); } .log .bg-3 { --fill: var(--warn); }
 .log .bg-4 { --fill: var(--acc); } .log .bg-5 { --fill: var(--magenta); } .log .bg-6 { --fill: var(--cyan); } .log .bg-7 { --fill: var(--log-text); }
 .log [class*="bg-"] { background: color-mix(in srgb, var(--fill) 20%, var(--log-bg)); }
+.log [class*="fg-"][class*="bg-"] { color: light-dark(oklch(from var(--ink) min(l, .43) c h), oklch(from var(--ink) max(l, .8) c h)); background: color-mix(in srgb, var(--fill) 12%, var(--log-bg)); }
 .log .bold { font-weight: 700; } .log .dim { opacity: .7; } .log .italic { font-style: italic; } .log .underline { text-decoration: underline; }
 .jlog:has(#wrap:not(:checked)) .log div { white-space: pre; overflow-wrap: normal; }
 @keyframes blink { 50% { opacity: .35; } }

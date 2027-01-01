@@ -644,7 +644,13 @@ func (s *Server) logLines(output string) []logLine {
 	lines := make([]logLine, 0, len(parts))
 	var style ansiStyle
 	for _, p := range parts {
-		lines = append(lines, logLine{Spans: style.parse(p), Err: errLine.MatchString(ansiCode.ReplaceAllString(p, ""))})
+		line := logLine{Spans: style.parse(p)}
+		var text strings.Builder
+		for _, span := range line.Spans {
+			text.WriteString(span.Text)
+		}
+		line.Err = errLine.MatchString(text.String())
+		lines = append(lines, line)
 	}
 	return lines
 }

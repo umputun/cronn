@@ -348,7 +348,7 @@
             overflow: hidden;
         }
 
-        .dashboard-preview img {
+        .dashboard-preview img, .dashboard-preview video {
             width: 100%;
             height: auto;
             display: block;
@@ -647,8 +647,12 @@
                 <p>Enable with <code class="mono">--web.enabled</code>. Supports authentication, reverse proxy, multiple views.</p>
                 <div class="dashboard-preview single">
                     <figure>
-                        <img src="screenshots/dashboard-dark-desktop.png" alt="Web dashboard">
-                        <figcaption>Job monitoring with execution history</figcaption>
+                        <video id="recording" src="screenshots/dashboard-recording.mp4" poster="screenshots/dashboard-recording.webp" width="1800" height="1012"
+                               autoplay loop muted playsinline controls aria-label="Recording of the web dashboard"></video>
+                        <script>
+                            if (matchMedia("(prefers-reduced-motion: reduce)").matches) document.getElementById("recording").autoplay = false;
+                        </script>
+                        <figcaption>The job list, a manual run with live output, and the run history</figcaption>
                     </figure>
                 </div>
             </div>

@@ -109,12 +109,13 @@ func (s *Server) handleIndex(w http.ResponseWriter, r *http.Request) {
 
 // getJobsWithStats retrieves jobs with counts and applies search, filter and sort
 func (s *Server) getJobsWithStats(q jobsQuery) jobsStats {
+	scheduled := s.scheduledRuns()
 	s.jobsMu.RLock()
 	allJobs := make([]persistence.JobInfo, 0, len(s.jobs))
 	for _, job := range s.jobs {
 		jobCopy := job
 		if jobCopy.Enabled {
-			s.updateNextRun(&jobCopy)
+			s.updateNextRun(&jobCopy, scheduled)
 		}
 		allJobs = append(allJobs, jobCopy)
 	}

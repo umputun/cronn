@@ -130,7 +130,7 @@ func (s *Server) handleJobPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if job.Enabled {
-		s.updateNextRun(&job)
+		s.updateNextRun(&job, s.scheduledRuns())
 	}
 	data.Job, data.Found = job, true
 	data.PageTitle = job.Name
@@ -280,7 +280,7 @@ func (s *Server) handleJobFacts(w http.ResponseWriter, r *http.Request) {
 	status := http.StatusOK
 	if ok {
 		if job.Enabled {
-			s.updateNextRun(&job)
+			s.updateNextRun(&job, s.scheduledRuns())
 		}
 		data.Job, data.Found = job, true
 		data.Selected = r.FormValue("selected-run")

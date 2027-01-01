@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -69,6 +70,10 @@ type Scheduler struct {
 	IsJobDisabled   func(jobID string) bool // callback to check if a job is disabled via web UI
 	AltTemplate     bool                    // use alternative template format [[.YYYYMMDD]]
 	EODHour         int                     // end-of-day hour for EOD templates, 0 means midnight
+	OnLoaded        func()                  // called once at start, before any scheduled job runs, with the crontab loaded or missing
+
+	loadedMu sync.RWMutex // held for a whole load, so two loads never mix their jobs
+	loaded   []crontab.JobSpec
 
 	runsMu     sync.Mutex
 	runs       map[string]context.CancelCauseFunc // runs in progress by command and start time
@@ -91,6 +96,19 @@ type ManualJobRequest struct {
 	Command    string // command to execute (may be edited)
 	Schedule   string
 	CustomDate *time.Time
+}
+
+// JobKey identifies a scheduled job by its command and schedule
+type JobKey struct {
+	Command  string
+	Schedule string
+}
+
+// scheduledJob is what cron runs; it keeps the spec, so a cron entry can be traced back to its job
+type scheduledJob struct {
+	cron.FuncJob
+	spec  crontab.JobSpec
+	sched cron.Schedule
 }
 
 // Resumer defines interface for resumer.Resumer providing auto-restart for failed jobs
@@ -153,8 +171,8 @@ type JobEventHandler interface {
 	OnJobComplete(req request.OnJobComplete)
 }
 
-// Do runs blocking scheduler. If UpdatesEnabled is true and crontab file fails to load,
-// the scheduler starts with zero jobs and waits for crontab updates.
+// Do runs blocking scheduler. With UpdatesEnabled a missing crontab file starts it with zero jobs, waiting
+// for updates. Any other error of the first load makes it return before OnLoaded and the cron start.
 func (s *Scheduler) Do(ctx context.Context) {
 	if s.ResumeConcurrency <= 0 {
 		s.ResumeConcurrency = 1
@@ -184,6 +202,9 @@ func (s *Scheduler) Do(ctx context.Context) {
 		}
 		log.Printf("[INFO] crontab file doesn't exist yet, running with zero jobs, waiting for updates")
 		fileMissing = true
+	}
+	if s.OnLoaded != nil {
+		s.OnLoaded()
 	}
 
 	// log only when file exists but has zero jobs (not when file doesn't exist)
@@ -249,18 +270,28 @@ func (s *Scheduler) runKey(command string, start int64) string {
 	return command + "#" + strconv.FormatInt(start, 10)
 }
 
-// schedule makes new cron job from crontab.JobSpec and adds to cron
-func (s *Scheduler) schedule(ctx context.Context, r crontab.JobSpec) error {
-	jobDesc := s.jobDescription(r)
-	log.Printf("[INFO] new cron, %s", jobDesc)
-	sched, e := cron.ParseStandard(r.Spec)
-	if e != nil {
-		return fmt.Errorf("can't parse %s: %w", r.Spec, e)
+// NextRuns returns the next run time of every scheduled job. It is empty until the scheduler starts, and for
+// a command listed twice with the same schedule it has the earlier time.
+func (s *Scheduler) NextRuns() map[JobKey]time.Time {
+	res := make(map[JobKey]time.Time)
+	for _, entry := range s.Entries() {
+		job, ok := entry.Job.(scheduledJob)
+		if !ok || entry.Next.IsZero() {
+			continue
+		}
+		key := JobKey{Command: job.spec.Command, Schedule: job.spec.Spec}
+		if next, found := res[key]; !found || entry.Next.Before(next) {
+			res[key] = entry.Next
+		}
 	}
+	return res
+}
 
-	id := s.Schedule(sched, s.jobFunc(ctx, r, sched))
-	log.Printf("[INFO] first: %s, %s (%v)", sched.Next(time.Now()).Format(time.RFC3339), jobDesc, id)
-	return nil
+func (s *Scheduler) schedule(job scheduledJob) {
+	jobDesc := s.jobDescription(job.spec)
+	log.Printf("[INFO] new cron, %s", jobDesc)
+	id := s.Schedule(job.sched, job)
+	log.Printf("[INFO] first: %s, %s (%v)", job.sched.Next(time.Now()).Format(time.RFC3339), jobDesc, id)
 }
 
 func (s *Scheduler) jobFunc(ctx context.Context, r crontab.JobSpec, sched Schedule) cron.FuncJob {
@@ -608,23 +639,65 @@ func (s *Scheduler) notify(ctx context.Context, r crontab.JobSpec, errMsg string
 	return nil
 }
 
+// readJobs returns the jobs of the crontab file. A file with any invalid schedule is an error as a whole,
+// so a caller never acts on a part of it.
+func (s *Scheduler) readJobs(ctx context.Context) ([]scheduledJob, error) {
+	jss, err := s.CrontabParser.List()
+	if err != nil {
+		return nil, fmt.Errorf("failed to load file %s: %w", s.CrontabParser.String(), err)
+	}
+
+	res := make([]scheduledJob, 0, len(jss))
+	for _, js := range jss {
+		sched, err := crontab.ParseSchedule(js.Spec)
+		if err != nil {
+			return nil, fmt.Errorf("can't add %s, %s: can't parse %s: %w", js.Spec, js.Command, js.Spec, err)
+		}
+		res = append(res, scheduledJob{FuncJob: s.jobFunc(ctx, js, sched), spec: js, sched: sched})
+	}
+	return res, nil
+}
+
+// loadFromFileParser replaces the scheduled jobs with the ones of the crontab file; on error they stay as they are
 func (s *Scheduler) loadFromFileParser(ctx context.Context) error {
+	s.loadedMu.Lock()
+	defer s.loadedMu.Unlock()
+	jobs, err := s.readJobs(ctx)
+	if err != nil {
+		return err
+	}
+
 	for _, entry := range s.Entries() {
 		s.Remove(entry.ID)
 	}
-
-	jss, err := s.CrontabParser.List()
-	if err != nil {
-		return fmt.Errorf("failed to load file %s: %w", s.CrontabParser.String(), err)
-	}
-
-	for _, js := range jss {
-		req := crontab.JobSpec{Spec: js.Spec, Command: js.Command, Name: js.Name, Repeater: js.Repeater, Conditions: js.Conditions}
-		if err = s.schedule(ctx, req); err != nil {
-			return fmt.Errorf("can't add %s, %s: %w", js.Spec, js.Command, err)
-		}
+	s.loaded = make([]crontab.JobSpec, 0, len(jobs))
+	for _, job := range jobs {
+		s.schedule(job)
+		s.loaded = append(s.loaded, job.spec)
 	}
 	return nil
+}
+
+// List returns the jobs of the last loaded crontab in file order, whatever the file has now. It is an error
+// until the first successful load, so a missing crontab is never taken for one without jobs.
+func (s *Scheduler) List() ([]crontab.JobSpec, error) {
+	s.loadedMu.RLock()
+	defer s.loadedMu.RUnlock()
+	if s.loaded == nil {
+		return nil, errors.New("crontab is not loaded yet")
+	}
+	return slices.Clone(s.loaded), nil
+}
+
+func (s *Scheduler) findJob(jobID string) (crontab.JobSpec, bool) {
+	s.loadedMu.RLock()
+	defer s.loadedMu.RUnlock()
+	for _, job := range s.loaded {
+		if s.jobIDFromCommand(job.Command) == jobID {
+			return job, true
+		}
+	}
+	return crontab.JobSpec{}, false
 }
 
 // reload runs blocking loop reacting on updates in crontab file and reloading jobs
@@ -666,23 +739,8 @@ func (s *Scheduler) listenForManualTriggers(ctx context.Context) {
 
 			log.Printf("[INFO] manual trigger requested for job ID: %s", req.JobID)
 
-			// get all jobs from parser
-			allJobs, err := s.CrontabParser.List()
-			if err != nil {
-				log.Printf("[WARN] manual trigger failed: cannot list jobs: %v", err)
-				continue
-			}
-
-			// find original job by ID (ID is hash of command)
-			var originalJob *crontab.JobSpec
-			for i := range allJobs {
-				if s.jobIDFromCommand(allJobs[i].Command) == req.JobID {
-					originalJob = &allJobs[i]
-					break
-				}
-			}
-
-			if originalJob == nil {
+			originalJob, ok := s.findJob(req.JobID)
+			if !ok {
 				log.Printf("[WARN] manual trigger failed: job not found for ID %s", req.JobID)
 				continue
 			}
@@ -695,12 +753,6 @@ func (s *Scheduler) listenForManualTriggers(ctx context.Context) {
 				Command:  originalJob.Command, // use original command for identity
 				Name:     originalJob.Name,
 				Repeater: originalJob.Repeater, // preserve retry logic
-			}
-
-			// validate the schedule can be parsed
-			if _, err := cron.ParseStandard(jobSpec.Spec); err != nil {
-				log.Printf("[WARN] manual trigger failed: invalid schedule %s: %v", jobSpec.Spec, err)
-				continue
 			}
 
 			// execute job in a new goroutine with context check

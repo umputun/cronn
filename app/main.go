@@ -96,7 +96,7 @@ var opts struct {
 		BaseURL            string        `long:"base-url" env:"BASE_URL" description:"base URL path for reverse proxy (e.g., /cronn)"`
 		Hostname           string        `long:"hostname" env:"HOSTNAME" description:"hostname to display in UI (defaults to os.Hostname())"`
 		DBPath             string        `long:"db-path" env:"DB_PATH" default:"cronn.db" description:"path to SQLite database"`
-		UpdateInterval     time.Duration `long:"update-interval" env:"UPDATE_INTERVAL" default:"30s" description:"interval to sync crontab file"`
+		UpdateInterval     time.Duration `long:"update-interval" env:"UPDATE_INTERVAL" default:"30s" description:"dashboard update interval"`
 		PasswordHash       string        `long:"password-hash" env:"PASSWORD_HASH" description:"bcrypt hash for basic auth (username: cronn)"`
 		LoginTTL           time.Duration `long:"login-ttl" env:"LOGIN_TTL" default:"24h" description:"login session TTL"`
 		DisableManual      bool          `long:"disable-manual" env:"DISABLE_MANUAL" description:"disable manual job execution"`
@@ -197,7 +197,8 @@ func main() {
 			Version:            revision,
 			ManualTrigger:      manualTrigger,
 			RunStopper:         cronService,
-			JobsProvider:       crontabParser,
+			NextRuns:           cronService,
+			JobsProvider:       cronService,
 			PasswordHash:       opts.Web.PasswordHash,
 			LoginTTL:           opts.Web.LoginTTL,
 			DisableManual:      opts.Web.DisableManual,
@@ -246,14 +247,16 @@ func main() {
 	cronService.RepeaterDefaults.Factor = opts.Repeater.Factor
 	cronService.RepeaterDefaults.Jitter = opts.Repeater.Jitter
 
-	// served only once the scheduler is filled in, since a stop request reaches it
+	// served only once the crontab is loaded, since the dashboard lists the scheduler's jobs
 	if webServer != nil {
-		go func() {
-			if err := webServer.Run(ctx, opts.Web.Address); err != nil {
-				log.Printf("[ERROR] web server failed: %v", err)
-			}
-		}()
-		log.Printf("[INFO] web UI enabled on %s", opts.Web.Address)
+		cronService.OnLoaded = func() {
+			go func() {
+				if err := webServer.Run(ctx, opts.Web.Address); err != nil {
+					log.Printf("[ERROR] web server failed: %v", err)
+				}
+			}()
+			log.Printf("[INFO] web UI enabled on %s", opts.Web.Address)
+		}
 	}
 
 	cronService.Do(ctx)

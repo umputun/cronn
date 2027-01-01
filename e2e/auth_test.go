@@ -73,7 +73,8 @@ func authLogin(t *testing.T, page playwright.Page) {
 	require.NoError(t, err)
 	require.NoError(t, page.Locator("input[name='password']").Fill(testPassword))
 	require.NoError(t, page.Locator("button[type='submit']").Click())
-	require.NoError(t, page.WaitForURL(authBaseURL+"/"))
+	waitURL(t, page, authBaseURL+"/")
+	waitVisible(t, page.Locator(".tb"))
 }
 
 // ensureAuthLoggedIn logs in and waits for dashboard on auth server
@@ -186,7 +187,7 @@ func TestAuth_Logout(t *testing.T) {
 
 	require.NoError(t, page.Locator("#gear-menu summary").Click())
 	require.NoError(t, page.Locator("#logout").Click())
-	require.NoError(t, page.WaitForURL("**/login"))
+	waitURL(t, page, authBaseURL+"/login")
 
 	// verify we're redirected to login page
 	url := page.URL()
@@ -201,10 +202,8 @@ func TestAuth_ExpiredSessionPollRedirectsToLogin(t *testing.T) {
 	ensureAuthLoggedIn(t, page)
 	require.NoError(t, page.Context().ClearCookies())
 
-	require.NoError(t, page.WaitForURL("**/login", playwright.PageWaitForURLOptions{Timeout: new(10000.0)}))
-	visible, err := page.Locator("input[name='password']").IsVisible()
-	require.NoError(t, err)
-	assert.True(t, visible, "the whole page should be the login form, not a fragment inside the dashboard")
+	waitURL(t, page, authBaseURL+"/login")
+	waitVisible(t, page.Locator("input[name='password']"))
 	count, err := page.Locator("#rows").Count()
 	require.NoError(t, err)
 	assert.Zero(t, count)
@@ -217,7 +216,7 @@ func TestAuth_ProtectedRouteRedirects(t *testing.T) {
 	page := newPage(t)
 	_, err := page.Goto(authBaseURL)
 	require.NoError(t, err)
-	require.NoError(t, page.WaitForURL("**/login"))
+	waitURL(t, page, authBaseURL+"/login")
 
 	// verify we're redirected to login
 	url := page.URL()

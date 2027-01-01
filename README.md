@@ -684,6 +684,8 @@ However, it will survive container's restart.
 - if enabled, `cronn` will check for changes in crontab file (`-f` mode only) and reload updated jobs.
 - the check is performed every 10 seconds by default and can be changed with `--update-interval=<duration>` option.
 - when auto-update is enabled, `cronn` can start even if the crontab file doesn't exist, is empty, or has no jobs - it will begin with zero jobs and automatically load them when the file is created or populated.
+- if the changed file can't be read or any schedule in it is invalid, the whole update is skipped with a warning in the log, and the jobs loaded before keep running until a successful reload. A fix that changes only the permissions of the file is not noticed, send a SIGHUP after it. A line of a traditional crontab with too few fields for a schedule and a command is ignored, so its job is removed.
+- the web dashboard shows the jobs `cronn` has loaded, not the current content of the file. A changed file shows there after the reload, or without auto-update after a restart. Until then a job removed from the file stays scheduled and can be run from the dashboard, and a new one can't. If the file is missing at start, the dashboard lists jobs saved by earlier runs, including ones removed from the file since. They are not scheduled and can't be run from the dashboard until the file is loaded.
 - user can send SIGHUP signal to `cronn` to force update check.
 - if user wishes to disable aut-update check but allow SIGHUP reloads the `--update-interval` can be set to `0s`. Pls note: in order to reload crontab file on SIGHUP signal update mode has to be enabled with `--update`.
 

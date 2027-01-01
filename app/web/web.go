@@ -19,7 +19,6 @@ import (
 	"github.com/go-pkgz/rest"
 	"github.com/go-pkgz/rest/logger"
 	"github.com/go-pkgz/routegroup"
-	"github.com/robfig/cron/v3"
 
 	"github.com/umputun/cronn/app/crontab"
 	"github.com/umputun/cronn/app/service"
@@ -47,7 +46,6 @@ type Server struct {
 	jobsMu             sync.RWMutex
 	jobs               map[string]persistence.JobInfo // job id -> job info
 	active             map[string]map[int64]activeRun // job id -> start (unix micro) -> run in progress, guarded by jobsMu
-	parser             cron.Parser                    // for schedule parsing (NextRun calculations)
 	schedule           *scheduleDescriber             // readable schedule text for templates
 	jobsProvider       JobsProvider                   // for loading job specifications
 	eventChan          chan JobEvent
@@ -59,6 +57,7 @@ type Server struct {
 	loginTTL           time.Duration                   // session TTL
 	manualTrigger      chan<- service.ManualJobRequest // channel to send manual trigger requests to scheduler
 	runStopper         RunStopper                      // stops runs in progress; nil disables stopping
+	nextRuns           NextRunsProvider                // next run times from the scheduler
 	csrfProtection     *http.CrossOriginProtection     // csrf protection for POST endpoints
 	sessions           map[string]session              // active user sessions
 	sessionsMu         sync.Mutex                      // protects sessions map
@@ -73,11 +72,10 @@ type Server struct {
 	neighborsCacheTime time.Time                       // when neighbors were last fetched
 }
 
-// JobsProvider loads job specifications from a configured source (e.g., crontab file, YAML/JSON config).
-// Implementations should return the complete list of job specifications on each call.
+// JobsProvider returns the complete list of scheduled jobs. It has to be the scheduler's own list, not the
+// crontab file's: a job dropped here loses its disabled state while the scheduler may still run it.
 type JobsProvider interface {
-	// List returns all job specifications from the configured source.
-	// It should return an error if the source cannot be read or parsed.
+	// List returns the jobs in crontab order, or an error while there is no list yet
 	List() ([]crontab.JobSpec, error)
 }
 
@@ -88,6 +86,14 @@ type JobsProvider interface {
 // microseconds; it reports false when that run is not in progress
 type RunStopper interface {
 	StopRun(command string, start int64) bool
+}
+
+//go:generate moq -out mocks/next_runs_provider.go -pkg mocks -skip-ensure -fmt goimports . NextRunsProvider
+
+// NextRunsProvider returns the scheduler's own next run times. They can't be derived from the schedule alone:
+// an "@every" interval counts from the moment the job was scheduled or last fired.
+type NextRunsProvider interface {
+	NextRuns() map[service.JobKey]time.Time
 }
 
 // Persistence defines storage operations for job management
@@ -183,6 +189,7 @@ type Config struct {
 	Version            string
 	ManualTrigger      chan<- service.ManualJobRequest // channel for sending manual trigger requests
 	RunStopper         RunStopper                      // stops runs in progress, nil disables stopping
+	NextRuns           NextRunsProvider                // next run times, nil computes them from the schedules
 	JobsProvider       JobsProvider                    // interface for loading job specifications
 	PasswordHash       string                          // bcrypt hash for basic auth (empty to disable)
 	LoginTTL           time.Duration                   // session TTL, defaults to 24h if not set
@@ -264,8 +271,6 @@ func New(cfg Config) (*Server, error) {
 		return nil, fmt.Errorf("web server initialization failed: failed to create SQLite store at %q: %w", cfg.DBPath, err)
 	}
 
-	parser := cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Descriptor)
-
 	// create CSRF protection
 	csrfProtection := http.NewCrossOriginProtection()
 
@@ -279,7 +284,6 @@ func New(cfg Config) (*Server, error) {
 		store:              store,
 		jobs:               make(map[string]persistence.JobInfo),
 		active:             make(map[string]map[int64]activeRun),
-		parser:             parser,
 		schedule:           schedule,
 		jobsProvider:       cfg.JobsProvider,
 		eventChan:          make(chan JobEvent, 1000),
@@ -291,6 +295,7 @@ func New(cfg Config) (*Server, error) {
 		loginTTL:           loginTTL,
 		manualTrigger:      cfg.ManualTrigger,
 		runStopper:         cfg.RunStopper,
+		nextRuns:           cfg.NextRuns,
 		csrfProtection:     csrfProtection,
 		disableManual:      cfg.DisableManual,
 		disableCommandEdit: cfg.DisableCommandEdit,
@@ -310,14 +315,14 @@ func New(cfg Config) (*Server, error) {
 	}
 	s.templates = templates
 
+	// restored here and not in Run, as the scheduler asks for disabled jobs from its first tick
+	s.loadJobsFromDB()
+
 	return s, nil
 }
 
 // Run starts the web server
 func (s *Server) Run(ctx context.Context, address string) error {
-	// load existing job history from database
-	s.loadJobsFromDB()
-
 	// start background job sync
 	go s.syncJobs(ctx)
 

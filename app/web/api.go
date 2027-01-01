@@ -97,12 +97,13 @@ func toAPIJob(job persistence.JobInfo) APIJob {
 
 // handleAPIStatus returns JSON status for all jobs - designed for CLI/jq consumption
 func (s *Server) handleAPIStatus(w http.ResponseWriter, _ *http.Request) {
+	scheduled := s.scheduledRuns()
 	s.jobsMu.RLock()
 	allJobs := make([]persistence.JobInfo, 0, len(s.jobs))
 	for _, job := range s.jobs {
 		jobCopy := job
 		if jobCopy.Enabled {
-			s.updateNextRun(&jobCopy)
+			s.updateNextRun(&jobCopy, scheduled)
 		}
 		allJobs = append(allJobs, jobCopy)
 	}
@@ -160,7 +161,7 @@ func (s *Server) handleAPIJobHistory(w http.ResponseWriter, r *http.Request) {
 
 	// update next run time for enabled jobs only
 	if job.Enabled {
-		s.updateNextRun(&job)
+		s.updateNextRun(&job, s.scheduledRuns())
 	}
 
 	// get execution history from database

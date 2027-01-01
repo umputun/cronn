@@ -41,10 +41,12 @@ const (
 )
 
 var (
-	e2ePort     = envOr("E2E_PORT", "18080")
-	authPort    = envOr("E2E_AUTH_PORT", "18081")
-	baseURL     = "http://localhost:" + e2ePort
-	authBaseURL = "http://localhost:" + authPort
+	e2ePort       = envOr("E2E_PORT", "18080")
+	authPort      = envOr("E2E_AUTH_PORT", "18081")
+	reloadPort    = envOr("E2E_RELOAD_PORT", "18082")
+	baseURL       = "http://localhost:" + e2ePort
+	authBaseURL   = "http://localhost:" + authPort
+	reloadBaseURL = "http://localhost:" + reloadPort
 )
 
 // auth server constants (separate server for auth tests to avoid rate limiting main tests)
@@ -80,9 +82,9 @@ func TestMain(m *testing.M) {
 	// clean old test data
 	_ = os.Remove(testDBPath)
 
-	for _, port := range []string{e2ePort, authPort} {
+	for _, port := range []string{e2ePort, authPort, reloadPort} {
 		if err := checkPortFree(port); err != nil {
-			fmt.Printf("port %s is in use, set E2E_PORT / E2E_AUTH_PORT to free ports: %v\n", port, err)
+			fmt.Printf("port %s is in use, set E2E_PORT / E2E_AUTH_PORT / E2E_RELOAD_PORT to free ports: %v\n", port, err)
 			os.Exit(1)
 		}
 	}
@@ -448,6 +450,12 @@ func noHorizontalScroll(t *testing.T, page playwright.Page) bool {
 	return evalBool(t, page, `() => document.documentElement.scrollWidth <= document.documentElement.clientWidth`)
 }
 
+// playwright-go's WaitForURL can miss the load event between checking the state and registering its listener
+func waitURL(t *testing.T, page playwright.Page, url any) {
+	t.Helper()
+	require.NoError(t, playwright.NewPlaywrightAssertions(10000).Page(page).ToHaveURL(url))
+}
+
 // waitVisible waits for locator to become visible
 func waitVisible(t *testing.T, loc playwright.Locator) {
 	t.Helper()
@@ -505,7 +513,7 @@ func gotoJob(t *testing.T, page playwright.Page, id, query string) {
 
 func waitJobPage(t *testing.T, page playwright.Page, id string) {
 	t.Helper()
-	require.NoError(t, page.WaitForURL(regexp.MustCompile(`/jobs/`+id)))
+	waitURL(t, page, regexp.MustCompile(`/jobs/`+id))
 	waitVisible(t, page.Locator("#jp"))
 	got, err := page.Locator("#jp").GetAttribute("data-job-id")
 	require.NoError(t, err)

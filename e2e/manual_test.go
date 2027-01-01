@@ -188,7 +188,7 @@ func TestManualRun_FromRowLandsOnLiveOutputAndBackToTheList(t *testing.T) {
 
 	openConfirm(t, page, page.Locator("#run-"+id))
 	require.NoError(t, page.Locator("#cf-run").Click())
-	require.NoError(t, page.WaitForURL(regexp.MustCompile(`/jobs/`+id+`\?after=`)))
+	waitURL(t, page, regexp.MustCompile(`/jobs/`+id+`\?after=`))
 	waitJobPage(t, page, id)
 	waitVisible(t, page.Locator("#live-out .log"))
 	assert.True(t, strings.HasPrefix(selectedRun(page), "live:"), "the page lands on the started run")

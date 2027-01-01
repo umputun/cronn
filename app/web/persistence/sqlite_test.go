@@ -2,6 +2,7 @@ package persistence
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -1080,4 +1081,111 @@ func TestSQLiteStore_Migration_BackfillRecoversOnMigratedSchema(t *testing.T) {
 	require.NotNil(t, loaded[1].LastExitCode)
 	assert.Equal(t, -1, *loaded[1].LastExitCode, "a known result is never overwritten")
 	assert.Equal(t, 3*time.Second, loaded[1].LastDuration)
+}
+
+func TestSQLiteStore_TimesRoundTripInAnyZone(t *testing.T) {
+	zones := []*time.Location{
+		time.UTC,
+		time.FixedZone("CEST", 2*60*60),
+		time.FixedZone("+08", 8*60*60),
+		time.FixedZone("+0330", 3*60*60+30*60),
+		time.FixedZone("-0930", -(9*60*60 + 30*60)),
+	}
+	for _, zone := range zones {
+		t.Run(zone.String(), func(t *testing.T) {
+			store, err := NewSQLiteStore(filepath.Join(t.TempDir(), "test.db"))
+			require.NoError(t, err)
+			defer store.Close()
+
+			start := time.Date(2026, 9, 29, 16, 0, 0, 123456789, zone)
+			finish := start.Add(time.Second)
+			require.NoError(t, store.SaveJobs([]JobInfo{{ID: "job1", Command: "cmd", Schedule: "* * * * *",
+				NextRun: finish, LastRun: start, LastStatus: enums.JobStatusSuccess, CreatedAt: start, UpdatedAt: finish}}))
+			require.NoError(t, store.RecordExecution(request.RecordExecution{JobID: "job1", StartedAt: start, FinishedAt: finish,
+				Status: enums.JobStatusSuccess}))
+
+			jobs, err := store.LoadJobs()
+			require.NoError(t, err)
+			require.Len(t, jobs, 1)
+			assert.True(t, start.Equal(jobs[0].LastRun), "last run %s", jobs[0].LastRun)
+			assert.True(t, finish.Equal(jobs[0].NextRun), "next run %s", jobs[0].NextRun)
+
+			runs, err := store.JobRuns("job1", 10)
+			require.NoError(t, err)
+			require.Len(t, runs, 1)
+			assert.True(t, start.Equal(runs[0].StartedAt), "started at %s", runs[0].StartedAt)
+			assert.True(t, finish.Equal(runs[0].FinishedAt), "finished at %s", runs[0].FinishedAt)
+		})
+	}
+}
+
+func TestSQLiteStore_Migration_RewritesTimesWithZoneNames(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "test.db")
+	store, err := NewSQLiteStore(dbPath)
+	require.NoError(t, err)
+	_, err = store.db.Exec(`INSERT INTO jobs (id, command, schedule, next_run, last_run, last_status, created_at, updated_at) VALUES
+		('job1', 'cmd', '* * * * *', '2026-09-29 16:01:00 +0330 +0330', '2026-09-29 16:00:00.5 +0330 +0330 m=+1.25', 'failed',
+		 '2026-09-29 15:00:00 +0330 +0330', '2026-09-29 16:00:02 +0330 +0330')`)
+	require.NoError(t, err)
+	_, err = store.db.Exec(`INSERT INTO executions (job_id, started_at, finished_at, status, exit_code) VALUES
+		('job1', '2026-09-29 14:00:00.123456789 +0200 CEST m=+0.5', '2026-09-29 14:00:01 +0200 CEST', 'success', 0),
+		('job1', '2026-09-29 16:00:00.5 +0330 +0330 m=+1.25', '2026-09-29 16:00:02 +0330 +0330', 'failed', 7),
+		('job1', '2026-09-29 20:00:00.5+03:30', NULL, 'failed', 1)`)
+	require.NoError(t, err)
+	require.NoError(t, store.Close())
+
+	store, err = NewSQLiteStore(dbPath)
+	require.NoError(t, err)
+	defer store.Close()
+
+	var stored []string
+	require.NoError(t, store.db.Select(&stored, `SELECT CAST(started_at AS TEXT) || ' ' || COALESCE(CAST(finished_at AS TEXT), 'null')
+		FROM executions ORDER BY id`))
+	assert.Equal(t, []string{
+		"2026-09-29 14:00:00.123456789+02:00 2026-09-29 14:00:01+02:00",
+		"2026-09-29 16:00:00.5+03:30 2026-09-29 16:00:02+03:30",
+		"2026-09-29 20:00:00.5+03:30 null",
+	}, stored)
+
+	jobs, err := store.LoadJobs()
+	require.NoError(t, err)
+	require.Len(t, jobs, 1)
+	assert.Equal(t, time.Date(2026, 9, 29, 12, 30, 0, 5e8, time.UTC), jobs[0].LastRun.UTC())
+	assert.Equal(t, time.Date(2026, 9, 29, 12, 31, 0, 0, time.UTC), jobs[0].NextRun.UTC())
+	assert.Equal(t, time.Date(2026, 9, 29, 11, 30, 0, 0, time.UTC), jobs[0].CreatedAt.UTC())
+	assert.Equal(t, time.Date(2026, 9, 29, 12, 30, 2, 0, time.UTC), jobs[0].UpdatedAt.UTC())
+}
+
+func TestNewSQLiteStore_ReadOnlyDatabase(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "test.db")
+	store, err := NewSQLiteStore(dbPath)
+	require.NoError(t, err)
+	require.NoError(t, store.RecordExecution(request.RecordExecution{JobID: "job1", StartedAt: time.Now(), FinishedAt: time.Now(),
+		Status: enums.JobStatusSuccess}))
+	require.NoError(t, store.Close())
+
+	store, err = NewSQLiteStore("file:" + dbPath + "?mode=ro")
+	require.NoError(t, err)
+	defer store.Close()
+	runs, err := store.JobRuns("job1", 10)
+	require.NoError(t, err)
+	assert.Len(t, runs, 1)
+}
+
+func TestNewSQLiteStore_EmptyPath(t *testing.T) {
+	t.Chdir(t.TempDir())
+	store, err := NewSQLiteStore("")
+	require.NoError(t, err)
+	defer store.Close()
+
+	start := time.Date(2026, 9, 29, 16, 0, 0, 0, time.FixedZone("+0330", 3*60*60+30*60))
+	require.NoError(t, store.RecordExecution(request.RecordExecution{JobID: "job1", StartedAt: start, FinishedAt: start,
+		Status: enums.JobStatusSuccess}))
+	runs, err := store.JobRuns("job1", 10)
+	require.NoError(t, err)
+	assert.Len(t, runs, 1)
+
+	files, err := os.ReadDir(".")
+	require.NoError(t, err)
+	assert.Empty(t, files)
 }

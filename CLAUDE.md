@@ -371,7 +371,7 @@ Job execution history updated in memory via `JobEventHandler` interface but pers
 Database state loaded first, then merged with crontab definitions to preserve execution history while respecting configuration changes.
 
 ### Timestamp Handling
-Database stores DATETIME format, handled transparently by modernc.org/sqlite driver with time.Time types.
+Times are stored with a numeric offset and no zone name (`_time_format=sqlite` in the DSN), since Go cannot parse names like `+0330` back. `migrate()` rewrites older rows that carry the name.
 
 ## Conditions Package Architecture
 

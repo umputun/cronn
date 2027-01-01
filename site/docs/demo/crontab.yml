@@ -1,14 +1,33 @@
 jobs:
   - name: Clock
-    spec: "@every 15s"
+    spec: "@every 5s"
     command: echo "$(date '+%H:%M:%S'), up $(cut -d. -f1 /proc/uptime) seconds"
 
+  # these two share a lock, so one waits while the other is running
+  - name: Update stock
+    spec: "@every 5s"
+    command: |
+      exec 9>/tmp/stock.lock
+      flock -n 9 || { echo "waiting for the lock"; flock 9; }
+      echo "updating stock"
+      sleep $((RANDOM % 5 + 1))
+      echo "done"
+
+  - name: Recount stock
+    spec: "@every 20s"
+    command: |
+      exec 9>/tmp/stock.lock
+      flock -n 9 || { echo "waiting for the lock"; flock 9; }
+      echo "recounting stock"
+      sleep 3
+      echo "done"
+
   - name: Memory and disk
-    spec: "* * * * *"
+    spec: "@every 30s"
     command: free -m && df -h /tmp
 
   - name: Flaky sync
-    spec: "@every 40s"
+    spec: "@every 10s"
     command: |
       echo "connecting to warehouse"
       [ $(( $(date +%s) % 3 )) -ne 0 ] || { echo "connection refused"; exit 1; }

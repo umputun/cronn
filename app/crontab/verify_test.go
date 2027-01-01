@@ -6,6 +6,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/umputun/cronn/app/conditions"
 )
 
 func TestVerifyAgainstEmbeddedSchema(t *testing.T) {
@@ -165,6 +167,32 @@ func TestVerifyAgainstEmbeddedSchema(t *testing.T) {
 			} else {
 				require.NoError(t, err)
 			}
+		})
+	}
+}
+
+func TestVerifyAgainstEmbeddedSchema_CheckInterval(t *testing.T) {
+	tests := []struct {
+		name     string
+		postpone *time.Duration
+		interval *time.Duration
+		errMsg   string
+	}{
+		{name: "positive", postpone: new(time.Minute), interval: new(time.Second)},
+		{name: "default", postpone: new(time.Minute)},
+		{name: "zero", postpone: new(time.Minute), interval: new(time.Duration(0)), errMsg: "job 2: check_interval must be positive, got 0s"},
+		{name: "negative", postpone: new(time.Minute), interval: new(-time.Second), errMsg: "job 2: check_interval must be positive, got -1s"},
+		{name: "zero, never used without max_postpone", interval: new(time.Duration(0))},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := VerifyAgainstEmbeddedSchema(&YamlConfig{Jobs: []JobSpec{{Spec: "@daily", Command: "one"}, {Spec: "@daily", Command: "two",
+				Conditions: &conditions.Config{MaxPostpone: tt.postpone, CheckInterval: tt.interval}}}})
+			if tt.errMsg == "" {
+				require.NoError(t, err)
+				return
+			}
+			require.ErrorContains(t, err, tt.errMsg)
 		})
 	}
 }

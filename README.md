@@ -720,7 +720,7 @@ Available conditions:
 Postponement options:
 
 - `max_postpone`: Maximum duration to wait for conditions (e.g., "2h", "30m")
-- `check_interval`: How often to check conditions (defaults to 30s)
+- `check_interval`: How often to check conditions (defaults to 30s). With `max_postpone` it has to be positive
 
 When conditions are not met:
 

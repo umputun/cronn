@@ -131,6 +131,75 @@ func TestJobPage_FailedRunShowsExitCodeAndOutput(t *testing.T) {
 	assert.Contains(t, pageText(t, page, "#jruns .jr.sel"), "exit 3")
 }
 
+func TestJobPage_OutputShowsTerminalColors(t *testing.T) {
+	page := newPage(t)
+	openInAgterm(t, page, "#303030", "#ffffff", shiftedPalette...)
+	navigateToDashboard(t, page)
+	id := jobID(t, page, jobHourly)
+	setEnabled(t, id, true)
+	runJobCommand(t, id, `printf '\033[31mred\033[0m plain\n\033[32mgreen\n\033[0;38;2;0;0;255mblue\033[0m \033[1;44mbold\033[0m\033[K\n'`)
+
+	gotoJob(t, page, id, "")
+	lines, err := page.Locator("#joutput .log div").AllTextContents()
+	require.NoError(t, err)
+	assert.Equal(t, []string{"red plain", "green", "blue bold"}, lines)
+
+	spans := page.Locator("#joutput .log span")
+	count, err := spans.Count()
+	require.NoError(t, err)
+	require.Equal(t, 4, count, "text with no style of its own gets no span")
+	assert.Equal(t, "blue", strongestChannel(t, spans.Nth(0), "color"), "red takes slot 1")
+	assert.Equal(t, "red", strongestChannel(t, spans.Nth(1), "color"), "green takes slot 2")
+	assert.Equal(t, "blue", strongestChannel(t, spans.Nth(2), "color"), "a true color does not come from the theme")
+	assert.Equal(t, "green", strongestChannel(t, spans.Nth(3), "backgroundColor"), "a blue background takes slot 4")
+	assert.True(t, evalBool(t, page, `() => getComputedStyle(document.querySelector('#joutput .log .bold')).fontWeight === '700'`))
+}
+
+func TestJobPage_OutputColorsStayReadable(t *testing.T) {
+	page := newPage(t)
+	navigateToDashboard(t, page)
+	id := jobID(t, page, jobHourly)
+	setEnabled(t, id, true)
+	runJobCommand(t, id, `printf '\033[38;2;255;255;0mpale\033[0m \033[38;2;0;0;128mdeep\033[0m \033[30mblack\033[0m \033[97mwhite\033[0m \033[32;47mgreen on white\033[0m \033[38;5;46;48;5;16mgreen on black\033[0m \033[38;5;21;48;5;231mblue on white\033[0m\n\033[0m\nend\n'`)
+
+	for _, theme := range []string{"light", "dark"} {
+		t.Run(theme, func(t *testing.T) {
+			require.NoError(t, page.Context().AddCookies([]playwright.OptionalCookie{{Name: "theme", Value: theme, URL: playwright.String(baseURL)}}))
+			gotoJob(t, page, id, "")
+			attr, err := page.Locator("html").GetAttribute("data-theme")
+			require.NoError(t, err)
+			require.Equal(t, theme, attr)
+			res, err := page.Evaluate(`() => {
+				const c = document.createElement('canvas').getContext('2d');
+				const luminance = colors => {
+					for (const color of colors) { c.fillStyle = color; c.fillRect(0, 0, 1, 1); }
+					const [r, g, b] = [...c.getImageData(0, 0, 1, 1).data].map(v => (v /= 255) <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
+					return .2126 * r + .7152 * g + .0722 * b;
+				};
+				const log = getComputedStyle(document.querySelector('.jlog')).backgroundColor;
+				return [...document.querySelectorAll('#joutput .log span')].map(el => {
+					const style = getComputedStyle(el), fill = [log, style.backgroundColor];
+					const [lo, hi] = [luminance(fill), luminance([...fill, style.color])].sort((a, b) => a - b);
+					return [el.textContent, (hi + .05) / (lo + .05)];
+				});
+			}`)
+			require.NoError(t, err)
+			spans := res.([]any)
+			require.Len(t, spans, 7)
+			for _, span := range spans {
+				pair := span.([]any)
+				ratio, err := strconv.ParseFloat(fmt.Sprint(pair[1]), 64)
+				require.NoError(t, err)
+				assert.GreaterOrEqual(t, ratio, 4.5, "contrast of %v", pair[0])
+			}
+			assert.True(t, evalBool(t, page, `() => {
+				const [first, blank] = document.querySelectorAll('#joutput .log div');
+				return blank.textContent === '' && blank.offsetHeight > 0 && first.offsetHeight >= blank.offsetHeight;
+			}`), "a line of codes only keeps its height")
+		})
+	}
+}
+
 func TestJobPage_SilentFailureShowsExitCode(t *testing.T) {
 	page := newPage(t)
 	navigateToDashboard(t, page)

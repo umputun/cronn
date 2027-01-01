@@ -808,6 +808,7 @@ func TestServer_handleLiveOutputAfter(t *testing.T) {
 func TestServer_logLines(t *testing.T) {
 	s := &Server{}
 	assert.Nil(t, s.logLines(""))
-	assert.Equal(t, []logLine{{Text: "one"}, {Text: ""}, {Text: "Error: two", Err: true}, {Text: "FATAL x", Err: true}},
+	assert.Equal(t, []logLine{{Spans: []logSpan{{Text: "one"}}}, {}, {Spans: []logSpan{{Text: "Error: two"}}, Err: true},
+		{Spans: []logSpan{{Text: "FATAL x"}}, Err: true}},
 		s.logLines("one\n\nError: two\nFATAL x\n"))
 }

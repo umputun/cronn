@@ -2191,76 +2191,124 @@ func TestScheduler_NextRuns(t *testing.T) {
 	})
 }
 
-func TestScheduler_findJob(t *testing.T) {
-	const bad = "@every 5"
-	scheduled := []crontab.JobSpec{{Spec: "@yearly", Command: "echo twice"}, {Spec: "@every 1h", Command: "echo twice"}}
+func TestScheduler_List(t *testing.T) {
+	first := []crontab.JobSpec{{Spec: "@yearly", Command: "echo one", Name: "One"}, {Spec: "@daily", Command: "echo two"}}
 	tests := []struct {
 		name    string
 		file    []crontab.JobSpec
 		listErr error
-		command string
-		want    string
+		want    []crontab.JobSpec
+		wantErr string
 	}{
-		{name: "valid file", file: []crontab.JobSpec{{Spec: "@daily", Command: "echo twice"}}, command: "echo twice", want: "@daily"},
-		{name: "valid file, first of two", file: scheduled, command: "echo twice", want: "@yearly"},
-		{name: "removed from a valid file", file: []crontab.JobSpec{{Spec: "@daily", Command: "echo other"}}, command: "echo twice"},
-		{name: "unreadable file, first of two scheduled", listErr: errors.New("oh oh"), command: "echo twice", want: "@yearly"},
-		{name: "unreadable file, unknown job", listErr: errors.New("oh oh"), command: "echo other"},
-		{name: "own schedule invalid", file: []crontab.JobSpec{{Spec: bad, Command: "echo twice"}}, command: "echo twice", want: "@yearly"},
-		{name: "another schedule invalid, job only in the file", command: "echo other", want: "@daily",
-			file: []crontab.JobSpec{{Spec: bad, Command: "echo bad"}, {Spec: "@daily", Command: "echo other"}}},
-		{name: "time zone only in another schedule, job only in the file", command: "echo other", want: "@daily",
-			file: []crontab.JobSpec{{Spec: "CRON_TZ=UTC", Command: "echo bad"}, {Spec: "@daily", Command: "echo other"}}},
-		{name: "own schedule invalid, job only in the file", file: []crontab.JobSpec{{Spec: bad, Command: "echo other"}}, command: "echo other"},
+		{name: "valid file", file: []crontab.JobSpec{{Spec: "@hourly", Command: "echo three"}}, want: []crontab.JobSpec{{Spec: "@hourly", Command: "echo three"}}},
+		{name: "file without jobs", want: []crontab.JobSpec{}},
+		{name: "invalid schedule", file: []crontab.JobSpec{{Spec: "@hourly", Command: "echo three"}, {Spec: "@every 5", Command: "echo bad"}}, want: first,
+			wantErr: "can't parse @every 5"},
+		{name: "unreadable file", listErr: errors.New("oh oh"), want: first, wantErr: "oh oh"},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			file, listErr := scheduled, error(nil)
-			s := &Scheduler{
-				Cron: cron.New(),
-				CrontabParser: &mocks.CrontabParserMock{
-					StringFunc: func() string { return "test.crontab" },
-					ListFunc:   func() ([]crontab.JobSpec, error) { return file, listErr },
-				},
-			}
-			require.NoError(t, s.loadFromFileParser(t.Context()))
-			s.Start()
-			defer s.Stop()
-			require.Eventually(t, func() bool { return len(s.NextRuns()) == 2 }, time.Second, time.Millisecond)
+			file, listErr := first, os.ErrNotExist
+			s := &Scheduler{Cron: cron.New(), CrontabParser: &mocks.CrontabParserMock{
+				StringFunc: func() string { return "test.crontab" },
+				ListFunc:   func() ([]crontab.JobSpec, error) { return file, listErr },
+			}}
+			require.ErrorIs(t, s.loadFromFileParser(t.Context()), os.ErrNotExist)
+			listErr = nil
+			_, err := s.List()
+			require.ErrorContains(t, err, "not loaded", "a file that appeared counts only once it is loaded")
 
+			require.NoError(t, s.loadFromFileParser(t.Context()))
 			file, listErr = tt.file, tt.listErr
-			job, ok := s.findJob(s.jobIDFromCommand(tt.command))
-			assert.Equal(t, tt.want != "", ok)
-			assert.Equal(t, tt.want, job.Spec)
+			jobs, err := s.List()
+			require.NoError(t, err)
+			assert.Equal(t, first, jobs, "an edit counts only once it is loaded")
+			jobs[0].Command = "echo changed"
+
+			err = s.loadFromFileParser(t.Context())
+			if tt.wantErr != "" {
+				require.ErrorContains(t, err, tt.wantErr)
+			} else {
+				require.NoError(t, err)
+			}
+			jobs, err = s.List()
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, jobs)
 		})
 	}
 }
 
-func TestScheduler_ManualTriggerInvalidCrontab(t *testing.T) {
-	const command = "echo manual"
+func TestScheduler_DoOnLoaded(t *testing.T) {
 	tests := []struct {
 		name    string
 		jobs    []crontab.JobSpec
 		listErr error
-		want    int
+		want    bool
 	}{
-		{name: "unreadable file runs the scheduled job", listErr: errors.New("failed to parse YAML"), want: 1},
-		{name: "invalid schedule of the job runs the scheduled job", jobs: []crontab.JobSpec{{Spec: "@every 5", Command: command}}, want: 1},
-		{name: "invalid schedule of another job runs the scheduled job", jobs: []crontab.JobSpec{{Spec: "@every 5", Command: "echo bad"}}, want: 1},
-		{name: "job removed from a valid file does not run", jobs: []crontab.JobSpec{{Spec: "@daily", Command: "echo other"}}, want: 0},
+		{name: "valid file", jobs: []crontab.JobSpec{{Spec: "@yearly", Command: "echo one"}}, want: true},
+		{name: "missing file", listErr: os.ErrNotExist, want: true},
+		{name: "invalid file", jobs: []crontab.JobSpec{{Spec: "@every 5", Command: "echo bad"}}},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			jobs, listErr := []crontab.JobSpec{{Spec: "@yearly", Command: command, Name: "Manual"}}, error(nil)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			calls, entries, started := 0, 0, false
+			s := &Scheduler{
+				Cron:    cron.New(),
+				Resumer: resumer.New("", false),
+				CrontabParser: &mocks.CrontabParserMock{
+					StringFunc:  func() string { return "test.crontab" },
+					ListFunc:    func() ([]crontab.JobSpec, error) { return tt.jobs, tt.listErr },
+					ChangesFunc: func(context.Context) (<-chan []crontab.JobSpec, error) { return nil, nil },
+				},
+				UpdatesEnabled: true,
+			}
+			s.OnLoaded = func() {
+				calls++
+				entries, started = len(s.Entries()), len(s.NextRuns()) > 0
+				cancel()
+			}
+			s.Do(ctx)
+			if !tt.want {
+				assert.Zero(t, calls)
+				return
+			}
+			assert.Equal(t, 1, calls)
+			assert.Len(t, tt.jobs, entries)
+			assert.False(t, started)
+		})
+	}
+}
+
+func TestScheduler_ManualTriggerBeforeReload(t *testing.T) {
+	const command = "echo manual"
+	tests := []struct {
+		name    string
+		file    []crontab.JobSpec
+		listErr error
+		run     string
+		want    string
+	}{
+		{name: "unreadable file", listErr: errors.New("failed to parse YAML"), run: command, want: "@yearly"},
+		{name: "invalid schedule", file: []crontab.JobSpec{{Spec: "@every 5", Command: command}}, run: command, want: "@yearly"},
+		{name: "changed schedule", file: []crontab.JobSpec{{Spec: "@daily", Command: command}}, run: command, want: "@yearly"},
+		{name: "job removed from the file", file: []crontab.JobSpec{{Spec: "@daily", Command: "echo other"}}, run: command, want: "@yearly"},
+		{name: "job added to the file", file: []crontab.JobSpec{{Spec: "@daily", Command: "echo other"}}, run: "echo other"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			file, listErr := []crontab.JobSpec{{Spec: "@yearly", Command: command}, {Spec: "@hourly", Command: command}}, error(nil)
 			events := &mocks.JobEventHandlerMock{OnJobStartFunc: func(request.OnJobStart) {}, OnJobCompleteFunc: func(request.OnJobComplete) {}}
 			trigger := make(chan ManualJobRequest, 1)
 			s := &Scheduler{
 				Cron: cron.New(),
 				CrontabParser: &mocks.CrontabParserMock{
 					StringFunc: func() string { return "test.crontab" },
-					ListFunc:   func() ([]crontab.JobSpec, error) { return jobs, listErr },
+					ListFunc:   func() ([]crontab.JobSpec, error) { return file, listErr },
 				},
 				ManualTrigger:   trigger,
 				Resumer:         resumer.New("", false),
@@ -2270,15 +2318,15 @@ func TestScheduler_ManualTriggerInvalidCrontab(t *testing.T) {
 				Repeater:        repeater.New(&strategy.Once{}),
 			}
 			require.NoError(t, s.loadFromFileParser(t.Context()))
-			jobs, listErr = tt.jobs, tt.listErr
+			file, listErr = tt.file, tt.listErr
 
-			trigger <- ManualJobRequest{JobID: s.jobIDFromCommand(command), Command: command}
+			trigger <- ManualJobRequest{JobID: s.jobIDFromCommand(tt.run), Command: tt.run}
 			close(trigger)
 			s.listenForManualTriggers(t.Context())
 
-			if tt.want > 0 {
-				require.Eventually(t, func() bool { return len(events.OnJobCompleteCalls()) == tt.want }, 5*time.Second, 10*time.Millisecond)
-				assert.Equal(t, "@yearly", events.OnJobStartCalls()[0].Req.Schedule)
+			if tt.want != "" {
+				require.Eventually(t, func() bool { return len(events.OnJobCompleteCalls()) == 1 }, 5*time.Second, 10*time.Millisecond)
+				assert.Equal(t, tt.want, events.OnJobStartCalls()[0].Req.Schedule)
 				return
 			}
 			assert.Never(t, func() bool { return len(events.OnJobStartCalls()) > 0 }, 200*time.Millisecond, 20*time.Millisecond)

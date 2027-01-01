@@ -15,9 +15,25 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/umputun/cronn/app/crontab"
+	"github.com/umputun/cronn/app/service"
 	"github.com/umputun/cronn/app/web/enums"
 	"github.com/umputun/cronn/app/web/persistence"
 )
+
+func TestNew_RestoresDisabledJobs(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "test.db")
+	store, err := persistence.NewSQLiteStore(dbPath)
+	require.NoError(t, err)
+	id := HashCommand("echo off")
+	require.NoError(t, store.SaveJobs([]persistence.JobInfo{
+		{ID: id, Command: "echo off", Schedule: "@every 1s", LastStatus: enums.JobStatusIdle}}))
+	require.NoError(t, store.Close())
+
+	server, err := New(Config{DBPath: dbPath, JobsProvider: &service.Scheduler{}, NextRuns: &service.Scheduler{}})
+	require.NoError(t, err)
+	defer server.store.Close()
+	assert.True(t, server.IsJobDisabled(id))
+}
 
 func TestNew(t *testing.T) {
 	tmpDir := t.TempDir()

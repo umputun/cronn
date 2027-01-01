@@ -3,6 +3,7 @@
 package e2e
 
 import (
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,19 +16,18 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func startReloadServer(t *testing.T, crontabFile string) {
+func startReloadServer(t *testing.T, crontabFile string, updateArgs ...string) {
 	t.Helper()
-	cmd := exec.Command("/tmp/cronn-e2e", //nolint:noctx // stopped by the cleanup
+	args := append([]string{
 		"-f", crontabFile,
-		"--update",
-		"--update-interval=1s",
 		"--log.enabled",
 		"--web.enabled",
-		"--web.address=:"+reloadPort,
-		"--web.db-path="+filepath.Join(t.TempDir(), "reload.db"),
+		"--web.address=:" + reloadPort,
+		"--web.db-path=" + filepath.Join(t.TempDir(), "reload.db"),
 		"--web.update-interval=1s",
 		"--web.hostname=e2e-reload-test",
-	)
+	}, updateArgs...)
+	cmd := exec.Command("/tmp/cronn-e2e", args...) //nolint:noctx // stopped by the cleanup
 	require.NoError(t, cmd.Start())
 	t.Cleanup(func() {
 		_ = cmd.Process.Kill()
@@ -46,7 +46,7 @@ func openReloadDashboard(t *testing.T, page playwright.Page) {
 func TestReload_EveryJobCountsDown(t *testing.T) {
 	crontabFile := filepath.Join(t.TempDir(), "crontab.yml")
 	require.NoError(t, os.WriteFile(crontabFile, []byte(`jobs: [{spec: "@every 55s", command: "echo tick", name: "Ticker"}]`), 0o600))
-	startReloadServer(t, crontabFile)
+	startReloadServer(t, crontabFile, "--update", "--update-interval=1s")
 
 	page := newPageSized(t, 1440, 900)
 	openReloadDashboard(t, page)
@@ -91,7 +91,7 @@ func TestReload_InvalidCrontabKeepsJobs(t *testing.T) {
 	}
 
 	write(heartbeat + report)
-	startReloadServer(t, crontabFile)
+	startReloadServer(t, crontabFile, "--update", "--update-interval=1s")
 	page := newPageSized(t, 1440, 900)
 	openReloadDashboard(t, page)
 	require.Equal(t, []string{"Heartbeat", "Report"}, rowNames(t, page))
@@ -121,4 +121,45 @@ func TestReload_InvalidCrontabKeepsJobs(t *testing.T) {
 		openReloadDashboard(t, page)
 		return rowNames(t, page)[1] == "Report fixed"
 	}, 10*time.Second, 500*time.Millisecond, "a valid file is picked up again")
+}
+
+func TestReload_EditNotLoadedKeepsDisabledJobOff(t *testing.T) {
+	for name, updateArgs := range map[string][]string{
+		"without update":               nil,
+		"before the scheduler's check": {"--update", "--update-interval=1h"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			beats, crontabFile := filepath.Join(dir, "beats"), filepath.Join(dir, "crontab.yml")
+			beatCount := func() int {
+				data, err := os.ReadFile(beats) // #nosec G304 - test file
+				if err != nil {
+					return 0
+				}
+				return strings.Count(string(data), "beat")
+			}
+			require.NoError(t, os.WriteFile(crontabFile,
+				[]byte(`jobs: [{spec: "@every 1s", command: "echo beat >> `+beats+`", name: "Heartbeat"}]`), 0o600))
+			startReloadServer(t, crontabFile, updateArgs...)
+			page := newPageSized(t, 1440, 900)
+			openReloadDashboard(t, page)
+			require.Eventually(t, func() bool { return beatCount() > 0 }, 10*time.Second, 100*time.Millisecond)
+
+			resp, err := http.Post(reloadBaseURL+"/api/jobs/"+jobID(t, page, "Heartbeat")+"/toggle", "", nil) //nolint:noctx // test request
+			require.NoError(t, err)
+			require.NoError(t, resp.Body.Close())
+			require.Equal(t, http.StatusOK, resp.StatusCode)
+			time.Sleep(time.Second)
+			before := beatCount()
+
+			require.NoError(t, os.WriteFile(crontabFile, []byte(`jobs: [{spec: "@yearly", command: "echo new", name: "New"}]`), 0o600))
+			time.Sleep(4 * time.Second)
+			assert.Equal(t, before, beatCount(), "the disabled job stays off")
+			openReloadDashboard(t, page)
+			assert.Equal(t, []string{"Heartbeat"}, rowNames(t, page))
+			state, err := row(page, "Heartbeat").GetAttribute("data-state")
+			require.NoError(t, err)
+			assert.Equal(t, "off", state)
+		})
+	}
 }

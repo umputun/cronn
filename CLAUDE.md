@@ -151,7 +151,7 @@ manualJobChan <- jobID
 - Every attempt runs `sh -c` in its own process group (`process_unix.go`; `process_windows.go` kills the shell only; children keep running, and closing the read end cancels the pending read there too). `runCommand` gives the command one `os.Pipe` for stdout and stderr and copies it itself, so `Wait` returns at the shell's exit and the run lasts until the copy reaches EOF, as with exec's own pipes. It watches the run context until both end; on cancel it sends SIGTERM to the group, SIGKILL after `stopGrace` (5s), then closes the read end if the output is still held after another `stopGrace`, since a process that left the group (setsid, GNU timeout) gets no group TERM or KILL
 - `runJobWithCommand` registers a cancel-cause per run, keyed by job command and start time (the same values the web hashes into job id and `Server.active` key); `Scheduler.StopRun` cancels with `errStopped`. The run leaves the registry right after its command returns and before the cause is read, so a later `StopRun` finds nothing, and one that reported success is recorded as a stop unless a shutdown canceled the run first. A stopped run is recorded failed with exit -1 (plus a "stopped from the dashboard" output line when output capture is on), is not retried, notifies nobody, and removes its resume marker. The cause decides, not the exit status, since a command may trap TERM and exit 0
 - Shutdown (SIGTERM, SIGINT) cancels the scheduler context, which every run context derives from, so running groups are terminated the same way. `runCommand` reports a terminated command as `errCanceled` whatever its exit status, and an interrupted scheduled, manual or resumed run skips notification and keeps its resume marker. `Do` waits for cron's own stop, then `waitRuns` joins scheduled, manual and resumed runs and refuses new ones
-- main creates `*service.Scheduler` before the web server, which takes it as `RunStopper`, fills it in, and only then starts serving HTTP
+- main creates `*service.Scheduler` before the web server, which takes it as `RunStopper`, `NextRunsProvider` and `JobsProvider`, then fills it in. HTTP is served only from `OnLoaded`, after the first crontab load
 
 ## Job Enable/Disable Toggle
 
@@ -242,7 +242,7 @@ func NewSQLiteStore(dbPath string) (*SQLiteStore, error) {
 ```
 
 ### Critical Startup Sequence
-Server **must** call `loadJobsFromDB()` BEFORE `loadJobsFromCrontab()` to preserve execution history:
+`web.New` calls `loadJobsFromDB()`, before the scheduler starts, so a disabled job is known as disabled at the first tick. It comes BEFORE `loadJobsFromCrontab()`, which `Run` starts, to preserve execution history:
 1. `loadJobsFromDB()` loads jobs with execution state (LastRun, LastStatus)
 2. `loadJobsFromCrontab()` merges crontab definitions, preserving execution state from step 1
 3. Smart merging: crontab updates job definition but keeps execution history
@@ -353,8 +353,8 @@ This prevents port conflicts and ensures clean restarts.
 ### NextRun Calculation
 The dashboard takes next run times from the scheduler (`NextRunsProvider`, `Scheduler.NextRuns`, read from the cron entries by command and schedule). `schedule.Next(time.Now())` is only the fallback for a job the scheduler does not have: for an `@every` job it gives a full interval from now on each call, so the shown time never gets closer.
 
-### Invalid Crontab on Reload
-`readJobs` parses every schedule (`crontab.ParseSchedule`, never cron's parser directly: it panics on a bare `TZ=UTC`) before `loadFromFileParser` touches the cron entries, and `loadJobsFromCrontab` does the same for the dashboard, so an invalid file changes neither. `crontab.Parser` drops a traditional line with too few fields without an error, so such a file counts as valid. A manual run takes the job from the file and falls back to the scheduled jobs only while the file is invalid.
+### Crontab Reload and the Dashboard's Job List
+Only the scheduler reads the crontab. `readJobs` parses every schedule (`crontab.ParseSchedule`, never cron's parser directly: it panics on a bare `TZ=UTC`) before `loadFromFileParser` touches the cron entries, so an invalid file changes nothing. `crontab.Parser` drops a traditional line with too few fields without an error, so such a file counts as valid. The dashboard (`JobsProvider`) and manual runs take the jobs from `Scheduler.List`, the last loaded list, and never from the file: a dashboard ahead of the scheduler drops a job together with its disabled state, and the scheduler runs it again. main starts the web server from `Scheduler.OnLoaded`, so its first sync finds the list even with `--web.update-interval=0s`.
 
 ### Event Processing
 JobEventHandler must be properly wired in main.go for events to flow from scheduler to web UI.

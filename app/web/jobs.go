@@ -86,7 +86,8 @@ func (s *Server) syncJobs(ctx context.Context) {
 	}
 }
 
-// loadJobsFromDB loads existing job history from database
+// loadJobsFromDB loads existing job history from database. It runs before the scheduler is filled in, so a
+// missing next run comes from the schedule.
 func (s *Server) loadJobsFromDB() {
 	jobs, err := s.store.LoadJobs()
 	if err != nil {
@@ -94,14 +95,13 @@ func (s *Server) loadJobsFromDB() {
 		return
 	}
 
-	scheduled := s.scheduledRuns()
 	s.jobsMu.Lock()
 	defer s.jobsMu.Unlock()
 
 	for _, job := range jobs {
 		// calculate next run from schedule if not set
 		if job.NextRun.IsZero() {
-			s.updateNextRun(&job, scheduled)
+			s.updateNextRun(&job, nil)
 		}
 
 		s.jobs[job.ID] = job
@@ -109,8 +109,7 @@ func (s *Server) loadJobsFromDB() {
 	}
 }
 
-// loadJobsFromCrontab loads jobs from crontab file. A file with an invalid schedule changes nothing, as the
-// scheduler rejects it too and goes on with the jobs it has.
+// loadJobsFromCrontab updates the jobs to the ones the scheduler has loaded from the crontab
 func (s *Server) loadJobsFromCrontab() error {
 	if s.jobsProvider == nil {
 		return fmt.Errorf("cannot load jobs: JobsProvider not configured")
@@ -119,12 +118,6 @@ func (s *Server) loadJobsFromCrontab() error {
 	specs, err := s.jobsProvider.List()
 	if err != nil {
 		return fmt.Errorf("failed to load job specifications from provider: %w", err)
-	}
-
-	for _, spec := range specs {
-		if _, err := crontab.ParseSchedule(spec.Spec); err != nil {
-			return fmt.Errorf("failed to parse schedule %q for command %q: %w", spec.Spec, spec.Command, err)
-		}
 	}
 
 	scheduled := s.scheduledRuns()

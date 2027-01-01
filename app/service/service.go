@@ -2,7 +2,6 @@
 package service
 
 import (
-	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -71,6 +70,10 @@ type Scheduler struct {
 	IsJobDisabled   func(jobID string) bool // callback to check if a job is disabled via web UI
 	AltTemplate     bool                    // use alternative template format [[.YYYYMMDD]]
 	EODHour         int                     // end-of-day hour for EOD templates, 0 means midnight
+	OnLoaded        func()                  // called once at start, before any scheduled job runs, with the crontab loaded or missing
+
+	loadedMu sync.RWMutex // held for a whole load, so two loads never mix their jobs
+	loaded   []crontab.JobSpec
 
 	runsMu     sync.Mutex
 	runs       map[string]context.CancelCauseFunc // runs in progress by command and start time
@@ -199,6 +202,9 @@ func (s *Scheduler) Do(ctx context.Context) {
 		}
 		log.Printf("[INFO] crontab file doesn't exist yet, running with zero jobs, waiting for updates")
 		fileMissing = true
+	}
+	if s.OnLoaded != nil {
+		s.OnLoaded()
 	}
 
 	// log only when file exists but has zero jobs (not when file doesn't exist)
@@ -654,6 +660,8 @@ func (s *Scheduler) readJobs(ctx context.Context) ([]scheduledJob, error) {
 
 // loadFromFileParser replaces the scheduled jobs with the ones of the crontab file; on error they stay as they are
 func (s *Scheduler) loadFromFileParser(ctx context.Context) error {
+	s.loadedMu.Lock()
+	defer s.loadedMu.Unlock()
 	jobs, err := s.readJobs(ctx)
 	if err != nil {
 		return err
@@ -662,36 +670,31 @@ func (s *Scheduler) loadFromFileParser(ctx context.Context) error {
 	for _, entry := range s.Entries() {
 		s.Remove(entry.ID)
 	}
+	s.loaded = make([]crontab.JobSpec, 0, len(jobs))
 	for _, job := range jobs {
 		s.schedule(job)
+		s.loaded = append(s.loaded, job.spec)
 	}
 	return nil
 }
 
-// findJob returns the spec of the job with this ID. It takes the job from the crontab file, and while that
-// file is invalid also from the scheduled jobs, as those keep running.
+// List returns the jobs of the last loaded crontab in file order, whatever the file has now. It is an error
+// until the first successful load, so a missing crontab is never taken for one without jobs.
+func (s *Scheduler) List() ([]crontab.JobSpec, error) {
+	s.loadedMu.RLock()
+	defer s.loadedMu.RUnlock()
+	if s.loaded == nil {
+		return nil, errors.New("crontab is not loaded yet")
+	}
+	return slices.Clone(s.loaded), nil
+}
+
 func (s *Scheduler) findJob(jobID string) (crontab.JobSpec, bool) {
-	jobs, err := s.CrontabParser.List()
-	for _, job := range jobs {
-		if _, perr := crontab.ParseSchedule(job.Spec); perr != nil {
-			err = perr
-			continue
-		}
+	s.loadedMu.RLock()
+	defer s.loadedMu.RUnlock()
+	for _, job := range s.loaded {
 		if s.jobIDFromCommand(job.Command) == jobID {
 			return job, true
-		}
-	}
-	if err == nil {
-		return crontab.JobSpec{}, false
-	}
-
-	log.Printf("[WARN] crontab is invalid, looking for job %s among the scheduled ones: %v", jobID, err)
-	entries := s.Entries()
-	// a running cron orders entries by next run, their ids keep the file order
-	slices.SortFunc(entries, func(a, b cron.Entry) int { return cmp.Compare(a.ID, b.ID) })
-	for _, entry := range entries {
-		if job, ok := entry.Job.(scheduledJob); ok && s.jobIDFromCommand(job.spec.Command) == jobID {
-			return job.spec, true
 		}
 	}
 	return crontab.JobSpec{}, false

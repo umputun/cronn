@@ -698,28 +698,6 @@ func TestServer_loadJobsFromCrontab_ProviderError(t *testing.T) {
 	assert.Equal(t, "0 * * * *", job.Schedule)
 }
 
-func TestServer_loadJobsFromCrontab_InvalidSchedule(t *testing.T) {
-	crontabFile := filepath.Join(t.TempDir(), "crontab")
-	require.NoError(t, os.WriteFile(crontabFile, []byte("0 * * * * echo one\n@daily echo two\n"), 0o600))
-	server, err := New(Config{DBPath: filepath.Join(t.TempDir(), "test.db"), UpdateInterval: time.Minute,
-		JobsProvider: crontab.New(crontabFile, 0, nil)})
-	require.NoError(t, err)
-	defer server.store.Close()
-	require.NoError(t, server.loadJobsFromCrontab())
-
-	require.NoError(t, os.WriteFile(crontabFile, []byte("@hourly echo three\n@every 5 echo one\n"), 0o600))
-	require.ErrorContains(t, server.loadJobsFromCrontab(), `failed to parse schedule "@every 5" for command "echo one"`)
-
-	yamlFile := filepath.Join(t.TempDir(), "crontab.yml")
-	require.NoError(t, os.WriteFile(yamlFile, []byte(`jobs: [{spec: "TZ=UTC", command: "echo one"}]`), 0o600))
-	server.jobsProvider = crontab.New(yamlFile, 0, nil)
-	require.ErrorContains(t, server.loadJobsFromCrontab(), "no schedule after the time zone")
-
-	assert.Len(t, server.jobs, 2)
-	assert.Equal(t, "0 * * * *", server.jobs[HashCommand("echo one")].Schedule)
-	assert.Contains(t, server.jobs, HashCommand("echo two"))
-}
-
 func TestServer_updateNextRun(t *testing.T) {
 	scheduled := time.Now().Add(17 * time.Second)
 	provider := &mocks.NextRunsProviderMock{NextRunsFunc: func() map[service.JobKey]time.Time {

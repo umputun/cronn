@@ -72,11 +72,10 @@ type Server struct {
 	neighborsCacheTime time.Time                       // when neighbors were last fetched
 }
 
-// JobsProvider loads job specifications from a configured source (e.g., crontab file, YAML/JSON config).
-// Implementations should return the complete list of job specifications on each call.
+// JobsProvider returns the complete list of scheduled jobs. It has to be the scheduler's own list, not the
+// crontab file's: a job dropped here loses its disabled state while the scheduler may still run it.
 type JobsProvider interface {
-	// List returns all job specifications from the configured source.
-	// It should return an error if the source cannot be read or parsed.
+	// List returns the jobs in crontab order, or an error while there is no list yet
 	List() ([]crontab.JobSpec, error)
 }
 
@@ -316,14 +315,14 @@ func New(cfg Config) (*Server, error) {
 	}
 	s.templates = templates
 
+	// restored here and not in Run, as the scheduler asks for disabled jobs from its first tick
+	s.loadJobsFromDB()
+
 	return s, nil
 }
 
 // Run starts the web server
 func (s *Server) Run(ctx context.Context, address string) error {
-	// load existing job history from database
-	s.loadJobsFromDB()
-
 	// start background job sync
 	go s.syncJobs(ctx)
 

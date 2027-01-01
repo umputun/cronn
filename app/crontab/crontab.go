@@ -17,6 +17,7 @@ import (
 	"time"
 
 	log "github.com/go-pkgz/lgr"
+	"github.com/robfig/cron/v3"
 	"gopkg.in/yaml.v3"
 
 	"github.com/umputun/cronn/app/conditions"
@@ -242,6 +243,18 @@ func (p Parser) Changes(ctx context.Context) (<-chan []JobSpec, error) {
 	}()
 
 	return ch, nil
+}
+
+// ParseSchedule parses a job's spec. It rejects a time zone with no schedule after it, which panics in cron's parser.
+func ParseSchedule(spec string) (cron.Schedule, error) {
+	if (strings.HasPrefix(spec, "TZ=") || strings.HasPrefix(spec, "CRON_TZ=")) && !strings.Contains(spec, " ") {
+		return nil, fmt.Errorf("no schedule after the time zone in %q", spec)
+	}
+	sched, err := cron.ParseStandard(spec)
+	if err != nil {
+		return nil, fmt.Errorf("invalid schedule: %w", err)
+	}
+	return sched, nil
 }
 
 // Parse spec+command and return JobSpec

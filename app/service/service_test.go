@@ -2108,6 +2108,8 @@ func TestScheduler_loadFromFileParser(t *testing.T) {
 			jobs: []crontab.JobSpec{{Spec: "@every 5", Command: "echo bad"}, {Spec: "@daily", Command: "echo three"}}},
 		{name: "invalid last schedule keeps the running jobs", wantErr: "can't parse @every 5", want: []string{"@every 1h", "0 * * * *"},
 			jobs: []crontab.JobSpec{{Spec: "@daily", Command: "echo three"}, {Spec: "@every 5", Command: "echo bad"}}},
+		{name: "schedule with a time zone only keeps the running jobs", wantErr: "can't parse TZ=UTC", want: []string{"@every 1h", "0 * * * *"},
+			jobs: []crontab.JobSpec{{Spec: "TZ=UTC", Command: "echo bad"}}},
 		{name: "unreadable file keeps the running jobs", listErr: errors.New("oh oh"), wantErr: "oh oh", want: []string{"@every 1h", "0 * * * *"}},
 	}
 
@@ -2207,6 +2209,8 @@ func TestScheduler_findJob(t *testing.T) {
 		{name: "own schedule invalid", file: []crontab.JobSpec{{Spec: bad, Command: "echo twice"}}, command: "echo twice", want: "@yearly"},
 		{name: "another schedule invalid, job only in the file", command: "echo other", want: "@daily",
 			file: []crontab.JobSpec{{Spec: bad, Command: "echo bad"}, {Spec: "@daily", Command: "echo other"}}},
+		{name: "time zone only in another schedule, job only in the file", command: "echo other", want: "@daily",
+			file: []crontab.JobSpec{{Spec: "CRON_TZ=UTC", Command: "echo bad"}, {Spec: "@daily", Command: "echo other"}}},
 		{name: "own schedule invalid, job only in the file", file: []crontab.JobSpec{{Spec: bad, Command: "echo other"}}, command: "echo other"},
 	}
 

@@ -37,7 +37,6 @@ func TestNew(t *testing.T) {
 		assert.NotNil(t, server.store)
 		assert.NotNil(t, server.templates)
 		assert.NotNil(t, server.jobs)
-		assert.NotNil(t, server.parser)
 		assert.NotNil(t, server.eventChan)
 		assert.Equal(t, 24*time.Hour, server.loginTTL)
 

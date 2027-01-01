@@ -643,7 +643,7 @@ func (s *Scheduler) readJobs(ctx context.Context) ([]scheduledJob, error) {
 
 	res := make([]scheduledJob, 0, len(jss))
 	for _, js := range jss {
-		sched, err := cron.ParseStandard(js.Spec)
+		sched, err := crontab.ParseSchedule(js.Spec)
 		if err != nil {
 			return nil, fmt.Errorf("can't add %s, %s: can't parse %s: %w", js.Spec, js.Command, js.Spec, err)
 		}
@@ -673,7 +673,7 @@ func (s *Scheduler) loadFromFileParser(ctx context.Context) error {
 func (s *Scheduler) findJob(jobID string) (crontab.JobSpec, bool) {
 	jobs, err := s.CrontabParser.List()
 	for _, job := range jobs {
-		if _, perr := cron.ParseStandard(job.Spec); perr != nil {
+		if _, perr := crontab.ParseSchedule(job.Spec); perr != nil {
 			err = perr
 			continue
 		}

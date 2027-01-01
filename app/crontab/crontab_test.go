@@ -38,6 +38,35 @@ func TestParse(t *testing.T) {
 	}
 }
 
+func TestParseSchedule(t *testing.T) {
+	tests := []struct {
+		spec    string
+		wantErr string
+	}{
+		{spec: "*/5 * * * *"},
+		{spec: "@every 5m"},
+		{spec: "TZ=UTC 0 3 * * *"},
+		{spec: "CRON_TZ=America/New_York @daily"},
+		{spec: "TZ=UTC", wantErr: "no schedule after the time zone"},
+		{spec: "CRON_TZ=UTC", wantErr: "no schedule after the time zone"},
+		{spec: "TZ=UTC ", wantErr: "invalid schedule"},
+		{spec: "TZ=Nowhere/City 0 3 * * *", wantErr: "bad location"},
+		{spec: "@every 5", wantErr: "invalid schedule"},
+		{spec: "", wantErr: "invalid schedule"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.spec, func(t *testing.T) {
+			sched, err := ParseSchedule(tt.spec)
+			if tt.wantErr != "" {
+				require.ErrorContains(t, err, tt.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.False(t, sched.Next(time.Now()).IsZero())
+		})
+	}
+}
+
 func TestParser_List(t *testing.T) {
 	ctab := New("testfiles/crontab", time.Hour, nil)
 	jobs, err := ctab.List()

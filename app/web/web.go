@@ -19,7 +19,6 @@ import (
 	"github.com/go-pkgz/rest"
 	"github.com/go-pkgz/rest/logger"
 	"github.com/go-pkgz/routegroup"
-	"github.com/robfig/cron/v3"
 
 	"github.com/umputun/cronn/app/crontab"
 	"github.com/umputun/cronn/app/service"
@@ -47,7 +46,6 @@ type Server struct {
 	jobsMu             sync.RWMutex
 	jobs               map[string]persistence.JobInfo // job id -> job info
 	active             map[string]map[int64]activeRun // job id -> start (unix micro) -> run in progress, guarded by jobsMu
-	parser             cron.Parser                    // for schedule parsing (NextRun calculations)
 	schedule           *scheduleDescriber             // readable schedule text for templates
 	jobsProvider       JobsProvider                   // for loading job specifications
 	eventChan          chan JobEvent
@@ -274,8 +272,6 @@ func New(cfg Config) (*Server, error) {
 		return nil, fmt.Errorf("web server initialization failed: failed to create SQLite store at %q: %w", cfg.DBPath, err)
 	}
 
-	parser := cron.NewParser(cron.Minute | cron.Hour | cron.Dom | cron.Month | cron.Dow | cron.Descriptor)
-
 	// create CSRF protection
 	csrfProtection := http.NewCrossOriginProtection()
 
@@ -289,7 +285,6 @@ func New(cfg Config) (*Server, error) {
 		store:              store,
 		jobs:               make(map[string]persistence.JobInfo),
 		active:             make(map[string]map[int64]activeRun),
-		parser:             parser,
 		schedule:           schedule,
 		jobsProvider:       cfg.JobsProvider,
 		eventChan:          make(chan JobEvent, 1000),

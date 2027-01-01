@@ -9,6 +9,7 @@ import (
 
 	log "github.com/go-pkgz/lgr"
 
+	"github.com/umputun/cronn/app/crontab"
 	"github.com/umputun/cronn/app/service"
 	"github.com/umputun/cronn/app/service/request"
 	"github.com/umputun/cronn/app/web/enums"
@@ -121,7 +122,7 @@ func (s *Server) loadJobsFromCrontab() error {
 	}
 
 	for _, spec := range specs {
-		if _, err := s.parser.Parse(spec.Spec); err != nil {
+		if _, err := crontab.ParseSchedule(spec.Spec); err != nil {
 			return fmt.Errorf("failed to parse schedule %q for command %q: %w", spec.Spec, spec.Command, err)
 		}
 	}
@@ -353,7 +354,7 @@ func (s *Server) updateNextRun(job *persistence.JobInfo, scheduled map[service.J
 	if job.Schedule == "" {
 		return
 	}
-	if schedule, err := s.parser.Parse(job.Schedule); err == nil {
+	if schedule, err := crontab.ParseSchedule(job.Schedule); err == nil {
 		job.NextRun = schedule.Next(time.Now())
 	}
 }

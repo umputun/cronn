@@ -5,9 +5,16 @@ const machineId = [...crypto.getRandomValues(new Uint8Array(4))].map((b) => b.to
 const basePath = new URL(`run/${machineId}`, location.href).pathname;
 const cookies = new Map();
 let vm, booting, saving;
+let edited = $("crontab").value !== ""; // the visitor may have typed before this script loaded
 
 setTheme(matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
 cookies.set("theme", document.documentElement.dataset.theme);
+navigator.serviceWorker?.addEventListener("message", onRequest);
+if (!$("version").textContent) {
+  $("start").hidden = true;
+  $("problem").textContent = "The demo is unavailable at the moment, please try again later.";
+  $("problem").hidden = false;
+}
 loadCrontab().catch(console.error).finally(() => { $("start").disabled = false; });
 
 $("start").addEventListener("click", async () => {
@@ -21,7 +28,10 @@ $("start").addEventListener("click", async () => {
   }
 });
 $("save").addEventListener("click", save);
-$("crontab").addEventListener("input", () => { if (vm && !saving) $("save").disabled = false; });
+$("crontab").addEventListener("input", () => {
+  edited = true;
+  if (vm && !saving) $("save").disabled = false;
+});
 $("crontab").addEventListener("keydown", (e) => {
   if (e.key === "s" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); if (!$("save").disabled) save(); }
 });
@@ -42,21 +52,21 @@ function fail(e) {
 async function loadCrontab() {
   const r = await fetch("crontab.yml");
   if (!r.ok) throw new Error(`crontab.yml: HTTP ${r.status}`);
-  $("crontab").value = await r.text();
+  const text = await r.text();
+  if (!edited) $("crontab").value = text;
 }
 
 async function start() {
   if (!navigator.serviceWorker) throw new Error("the page needs HTTPS or localhost");
   progress("Downloading Linux and cronn");
   const { checkSupport, createKernel } = await import("./unkernel/web.mjs")
-    .catch(() => { throw new Error("a part of the page did not load, reload it to try again"); });
+    .catch((cause) => { throw new Error("a part of the page did not load, reload it to try again", { cause }); });
   const support = await checkSupport();
   if (!support.ok) throw new Error(`this browser is too old for it. It needs Chrome 137, Firefox 153, Safari 27 or newer (${support.problems.join("; ")})`);
 
-  if (!$("crontab").value) await loadCrontab();
+  if (!edited && !$("crontab").value) await loadCrontab();
   await navigator.serviceWorker.register("sw.js");
   await navigator.serviceWorker.ready;
-  navigator.serviceWorker.addEventListener("message", onRequest);
   booting = createKernel({ worker: true, memoryMiB: 512, log: (m) => console.debug(m) });
   const [binary, machine] = await Promise.all([download("cronn.gz"), booting]);
 
@@ -120,11 +130,16 @@ async function setClock() {
 }
 
 async function untilAnswers() {
+  let cause;
   for (let i = 0; i < 100; i++) {
-    try { if ((await guestRequest({ method: "GET", path: `${basePath}/ping`, headers: [] })).status === 200) return; } catch {}
+    try {
+      const { status } = await guestRequest({ method: "GET", path: `${basePath}/ping`, headers: [] });
+      if (status === 200) return;
+      cause = `HTTP ${status}`;
+    } catch (e) { cause = e; }
     await new Promise((r) => setTimeout(r, 50));
   }
-  throw new Error("the dashboard did not answer, see the cronn output");
+  throw new Error("the dashboard did not answer, see the cronn output", { cause });
 }
 
 async function save() {
@@ -144,7 +159,8 @@ async function save() {
 }
 
 async function onRequest({ data, ports: [port] }) {
-  if (data?.type !== "request" || data.id !== machineId) return;
+  if (data?.type !== "request") return;
+  if (!vm || data.id !== machineId) { port.postMessage(null); return; }
   try {
     const reply = await guestRequest(data);
     port.postMessage(reply, [reply.body]);

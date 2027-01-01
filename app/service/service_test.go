@@ -2239,6 +2239,32 @@ func TestScheduler_List(t *testing.T) {
 	}
 }
 
+func TestScheduler_ConcurrentLoads(t *testing.T) {
+	jobs := []crontab.JobSpec{{Spec: "@yearly", Command: "echo one"}, {Spec: "@daily", Command: "echo two"}, {Spec: "@hourly", Command: "echo three"}}
+	s := &Scheduler{Cron: cron.New(), IsJobDisabled: func(string) bool { return true }, CrontabParser: &mocks.CrontabParserMock{
+		StringFunc: func() string { return "test.crontab" },
+		ListFunc:   func() ([]crontab.JobSpec, error) { return jobs, nil },
+	}}
+	require.NoError(t, s.loadFromFileParser(t.Context()))
+	s.Start()
+	defer s.Stop()
+
+	for range 100 {
+		var wg sync.WaitGroup
+		for range 4 {
+			wg.Go(func() { assert.NoError(t, s.loadFromFileParser(t.Context())) })
+			wg.Go(func() {
+				if listed, err := s.List(); assert.NoError(t, err) {
+					assert.Equal(t, jobs, listed)
+				}
+				s.NextRuns()
+			})
+		}
+		wg.Wait()
+		require.Len(t, s.Entries(), len(jobs), "each job is scheduled once")
+	}
+}
+
 func TestScheduler_DoOnLoaded(t *testing.T) {
 	tests := []struct {
 		name    string

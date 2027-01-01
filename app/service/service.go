@@ -171,8 +171,8 @@ type JobEventHandler interface {
 	OnJobComplete(req request.OnJobComplete)
 }
 
-// Do runs blocking scheduler. If UpdatesEnabled is true and crontab file fails to load,
-// the scheduler starts with zero jobs and waits for crontab updates.
+// Do runs blocking scheduler. With UpdatesEnabled a missing crontab file starts it with zero jobs, waiting
+// for updates. Any other error of the first load makes it return before OnLoaded and the cron start.
 func (s *Scheduler) Do(ctx context.Context) {
 	if s.ResumeConcurrency <= 0 {
 		s.ResumeConcurrency = 1

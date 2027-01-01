@@ -72,6 +72,21 @@ func TestReload_EveryJobCountsDown(t *testing.T) {
 		15*time.Second, 200*time.Millisecond, "the job page's poll brings it closer too")
 }
 
+func TestReload_EmptyCrontabSaysWhenJobsShowUp(t *testing.T) {
+	crontabFile := filepath.Join(t.TempDir(), "crontab.yml")
+	require.NoError(t, os.WriteFile(crontabFile, []byte("jobs: []"), 0o600))
+	startReloadServer(t, crontabFile)
+
+	page := newPageSized(t, 1440, 900)
+	_, err := page.Goto(reloadBaseURL)
+	require.NoError(t, err)
+	waitVisible(t, page.Locator("#rows .empty"))
+	text, err := page.Locator("#rows .empty").TextContent()
+	require.NoError(t, err)
+	assert.Contains(t, text, "No jobs configured")
+	assert.Contains(t, text, "They show up here after cronn reloads the file or restarts.")
+}
+
 func TestReload_InvalidCrontabKeepsJobs(t *testing.T) {
 	dir := t.TempDir()
 	beats, manual := filepath.Join(dir, "beats"), filepath.Join(dir, "manual")

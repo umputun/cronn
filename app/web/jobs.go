@@ -58,7 +58,7 @@ func (s *Server) OnJobComplete(req request.OnJobComplete) {
 	}
 }
 
-// syncJobs syncs jobs from crontab file
+// syncJobs updates the jobs from the scheduler's loaded list, at start and on every update interval
 func (s *Server) syncJobs(ctx context.Context) {
 	// initial sync
 	if err := s.loadJobsFromCrontab(); err != nil {

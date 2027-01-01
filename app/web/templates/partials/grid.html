@@ -196,7 +196,7 @@
 <div class="empty">
     {{if eq .TotalCount 0}}
     <b>No jobs configured</b>
-    <p>Add jobs to the crontab file and they will show up here.</p>
+    <p>Add jobs to the crontab file. They show up here after cronn reloads the file or restarts.</p>
     {{else if .Search}}
     <b>No {{template "filter-label" .FilterMode.String}}jobs match “{{.Search}}”</b>
     {{if .HiddenBySearch}}<p>{{.HiddenBySearch}} {{template "filter-label" .FilterMode.String}}{{if eq .HiddenBySearch 1}}job is{{else}}jobs are{{end}} hidden by the search.</p>{{end}}

@@ -450,8 +450,7 @@ func noHorizontalScroll(t *testing.T, page playwright.Page) bool {
 	return evalBool(t, page, `() => document.documentElement.scrollWidth <= document.documentElement.clientWidth`)
 }
 
-// waitURL waits for the page to be at url, a string or a regexp. page.WaitForURL can miss the load event of a
-// fast page and time out.
+// playwright-go's WaitForURL can miss the load event between checking the state and registering its listener
 func waitURL(t *testing.T, page playwright.Page, url any) {
 	t.Helper()
 	require.NoError(t, playwright.NewPlaywrightAssertions(10000).Page(page).ToHaveURL(url))

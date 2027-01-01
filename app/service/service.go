@@ -2,6 +2,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -12,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -279,7 +281,6 @@ func (s *Scheduler) NextRuns() map[JobKey]time.Time {
 	return res
 }
 
-// schedule adds the job to cron
 func (s *Scheduler) schedule(job scheduledJob) {
 	jobDesc := s.jobDescription(job.spec)
 	log.Printf("[INFO] new cron, %s", jobDesc)
@@ -667,21 +668,29 @@ func (s *Scheduler) loadFromFileParser(ctx context.Context) error {
 	return nil
 }
 
-// findJob returns the spec of the job with this ID. An invalid crontab file leaves the scheduled jobs running,
-// so the job is then looked up among them.
-func (s *Scheduler) findJob(ctx context.Context, jobID string) (crontab.JobSpec, bool) {
-	jobs, err := s.readJobs(ctx)
-	if err != nil {
-		log.Printf("[WARN] can't read jobs for manual trigger, using the scheduled ones: %v", err)
-		for _, entry := range s.Entries() {
-			if job, ok := entry.Job.(scheduledJob); ok {
-				jobs = append(jobs, job)
-			}
+// findJob returns the spec of the job with this ID. It takes the job from the crontab file, and while that
+// file is invalid also from the scheduled jobs, as those keep running.
+func (s *Scheduler) findJob(jobID string) (crontab.JobSpec, bool) {
+	jobs, err := s.CrontabParser.List()
+	for _, job := range jobs {
+		if _, perr := cron.ParseStandard(job.Spec); perr != nil {
+			err = perr
+			continue
+		}
+		if s.jobIDFromCommand(job.Command) == jobID {
+			return job, true
 		}
 	}
+	if err == nil {
+		return crontab.JobSpec{}, false
+	}
 
-	for _, job := range jobs {
-		if s.jobIDFromCommand(job.spec.Command) == jobID {
+	log.Printf("[WARN] crontab is invalid, looking for job %s among the scheduled ones: %v", jobID, err)
+	entries := s.Entries()
+	// a running cron orders entries by next run, their ids keep the file order
+	slices.SortFunc(entries, func(a, b cron.Entry) int { return cmp.Compare(a.ID, b.ID) })
+	for _, entry := range entries {
+		if job, ok := entry.Job.(scheduledJob); ok && s.jobIDFromCommand(job.spec.Command) == jobID {
 			return job.spec, true
 		}
 	}
@@ -727,7 +736,7 @@ func (s *Scheduler) listenForManualTriggers(ctx context.Context) {
 
 			log.Printf("[INFO] manual trigger requested for job ID: %s", req.JobID)
 
-			originalJob, ok := s.findJob(ctx, req.JobID)
+			originalJob, ok := s.findJob(req.JobID)
 			if !ok {
 				log.Printf("[WARN] manual trigger failed: job not found for ID %s", req.JobID)
 				continue

@@ -2189,6 +2189,50 @@ func TestScheduler_NextRuns(t *testing.T) {
 	})
 }
 
+func TestScheduler_findJob(t *testing.T) {
+	const bad = "@every 5"
+	scheduled := []crontab.JobSpec{{Spec: "@yearly", Command: "echo twice"}, {Spec: "@every 1h", Command: "echo twice"}}
+	tests := []struct {
+		name    string
+		file    []crontab.JobSpec
+		listErr error
+		command string
+		want    string
+	}{
+		{name: "valid file", file: []crontab.JobSpec{{Spec: "@daily", Command: "echo twice"}}, command: "echo twice", want: "@daily"},
+		{name: "valid file, first of two", file: scheduled, command: "echo twice", want: "@yearly"},
+		{name: "removed from a valid file", file: []crontab.JobSpec{{Spec: "@daily", Command: "echo other"}}, command: "echo twice"},
+		{name: "unreadable file, first of two scheduled", listErr: errors.New("oh oh"), command: "echo twice", want: "@yearly"},
+		{name: "unreadable file, unknown job", listErr: errors.New("oh oh"), command: "echo other"},
+		{name: "own schedule invalid", file: []crontab.JobSpec{{Spec: bad, Command: "echo twice"}}, command: "echo twice", want: "@yearly"},
+		{name: "another schedule invalid, job only in the file", command: "echo other", want: "@daily",
+			file: []crontab.JobSpec{{Spec: bad, Command: "echo bad"}, {Spec: "@daily", Command: "echo other"}}},
+		{name: "own schedule invalid, job only in the file", file: []crontab.JobSpec{{Spec: bad, Command: "echo other"}}, command: "echo other"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			file, listErr := scheduled, error(nil)
+			s := &Scheduler{
+				Cron: cron.New(),
+				CrontabParser: &mocks.CrontabParserMock{
+					StringFunc: func() string { return "test.crontab" },
+					ListFunc:   func() ([]crontab.JobSpec, error) { return file, listErr },
+				},
+			}
+			require.NoError(t, s.loadFromFileParser(t.Context()))
+			s.Start()
+			defer s.Stop()
+			require.Eventually(t, func() bool { return len(s.NextRuns()) == 2 }, time.Second, time.Millisecond)
+
+			file, listErr = tt.file, tt.listErr
+			job, ok := s.findJob(s.jobIDFromCommand(tt.command))
+			assert.Equal(t, tt.want != "", ok)
+			assert.Equal(t, tt.want, job.Spec)
+		})
+	}
+}
+
 func TestScheduler_ManualTriggerInvalidCrontab(t *testing.T) {
 	const command = "echo manual"
 	tests := []struct {

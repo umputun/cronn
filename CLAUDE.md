@@ -354,7 +354,7 @@ This prevents port conflicts and ensures clean restarts.
 The dashboard takes next run times from the scheduler (`NextRunsProvider`, `Scheduler.NextRuns`, read from the cron entries by command and schedule). `schedule.Next(time.Now())` is only the fallback for a job the scheduler does not have: for an `@every` job it gives a full interval from now on each call, so the shown time never gets closer.
 
 ### Invalid Crontab on Reload
-`readJobs` parses every schedule before `loadFromFileParser` touches the cron entries, and `loadJobsFromCrontab` does the same for the dashboard, so an invalid file changes neither. A manual run reads the file too and falls back to the scheduled jobs while it is invalid.
+`readJobs` parses every schedule before `loadFromFileParser` touches the cron entries, and `loadJobsFromCrontab` does the same for the dashboard, so an invalid file changes neither. `crontab.Parser` drops a traditional line with too few fields without an error, so such a file counts as valid. A manual run takes the job from the file and falls back to the scheduled jobs only while the file is invalid.
 
 ### Event Processing
 JobEventHandler must be properly wired in main.go for events to flow from scheduler to web UI.

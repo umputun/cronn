@@ -12,8 +12,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/umputun/cronn/app/service"
 	"github.com/umputun/cronn/app/service/request"
 	"github.com/umputun/cronn/app/web/enums"
+	"github.com/umputun/cronn/app/web/mocks"
 	"github.com/umputun/cronn/app/web/persistence"
 )
 
@@ -123,6 +125,33 @@ func TestHandleAPIStatus(t *testing.T) {
 		assert.NotNil(t, apiResp.Jobs)
 		assert.Empty(t, apiResp.Jobs)
 		assert.Equal(t, 0, apiResp.Stats.Total)
+	})
+}
+
+func TestHandleAPI_ScheduledNextRun(t *testing.T) {
+	next := time.Now().Add(17 * time.Second)
+	server := newHandlersTestServer(t, Config{NextRuns: &mocks.NextRunsProviderMock{NextRunsFunc: func() map[service.JobKey]time.Time {
+		return map[service.JobKey]time.Time{{Command: "echo tick", Schedule: "@every 1h"}: next}
+	}}})
+	addJobs(server, persistence.JobInfo{ID: "tick", Command: "echo tick", Schedule: "@every 1h", Enabled: true})
+
+	t.Run("status", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		server.handleAPIStatus(rec, httptest.NewRequest(http.MethodGet, "/api/v1/status", http.NoBody))
+		var resp APIStatusResponse
+		require.NoError(t, json.NewDecoder(rec.Body).Decode(&resp))
+		require.Len(t, resp.Jobs, 1)
+		assert.WithinDuration(t, next, resp.Jobs[0].NextRun, time.Millisecond)
+	})
+
+	t.Run("history", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/jobs/tick/history", http.NoBody)
+		req.SetPathValue("id", "tick")
+		rec := httptest.NewRecorder()
+		server.handleAPIJobHistory(rec, req)
+		var resp APIHistoryResponse
+		require.NoError(t, json.NewDecoder(rec.Body).Decode(&resp))
+		assert.WithinDuration(t, next, resp.Job.NextRun, time.Millisecond)
 	})
 }
 

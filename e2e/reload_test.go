@@ -15,7 +15,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// startReloadServer starts a server that follows changes of its own crontab file
 func startReloadServer(t *testing.T, crontabFile string) {
 	t.Helper()
 	cmd := exec.Command("/tmp/cronn-e2e", //nolint:noctx // stopped by the cleanup
@@ -79,7 +78,10 @@ func TestReload_InvalidCrontabKeepsJobs(t *testing.T) {
 	crontabFile := filepath.Join(dir, "crontab.yml")
 	heartbeat := `  - {spec: "@every 1s", command: "echo beat >> ` + beats + `", name: "Heartbeat"}` + "\n"
 	report := `  - {spec: "0 0 1 1 *", command: "echo ran >> ` + manual + `", name: "Report"}` + "\n"
-	write := func(jobs string) { require.NoError(t, os.WriteFile(crontabFile, []byte("jobs:\n"+jobs), 0o600)) }
+	write := func(jobs string) {
+		require.NoError(t, os.WriteFile(crontabFile+".new", []byte("jobs:\n"+jobs), 0o600))
+		require.NoError(t, os.Rename(crontabFile+".new", crontabFile))
+	}
 	beatCount := func() int {
 		data, err := os.ReadFile(beats) // #nosec G304 - test file
 		if err != nil {

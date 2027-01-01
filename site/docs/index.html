@@ -110,6 +110,10 @@
             font-size: 15px;
         }
 
+        @media (max-width: 400px) {
+            .header-links { gap: 12px; font-size: 13px; }
+        }
+
         .header-links a {
             color: var(--text-secondary);
         }
@@ -322,7 +326,7 @@
             margin-bottom: 8px;
         }
 
-        .dashboard-section > p {
+        .dashboard-section .container > p {
             color: var(--text-secondary);
             font-size: 15px;
             margin-bottom: 20px;
@@ -682,7 +686,7 @@
                         </tr>
                         <tr>
                             <td>Conditional execution</td>
-                            <td class="yes">CPU/memory/disk/custom</td>
+                            <td class="yes">CPU/<wbr>memory/<wbr>disk/<wbr>custom</td>
                             <td class="no">No</td>
                         </tr>
                         <tr>
@@ -692,7 +696,7 @@
                         </tr>
                         <tr>
                             <td>Notifications</td>
-                            <td class="yes">Slack/Telegram/email/webhook</td>
+                            <td class="yes">Slack/<wbr>Telegram/<wbr>email/<wbr>webhook</td>
                             <td class="no">Email (basic)</td>
                         </tr>
                         <tr>

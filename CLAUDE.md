@@ -158,6 +158,7 @@ manualJobChan <- jobID
 ### Toggle Mechanism
 - The job page's schedule switch (`POST /api/jobs/{id}/toggle`, or Shift+E) flips `job.Enabled` in memory
 - State persisted immediately via `persistJobs()` after toggle
+- A disabled job removed from the crontab leaves `s.jobs`, and its id goes to `s.removedDisabled`. `IsJobDisabled` reads both, since the scheduler loads a restored job before the next sync, and code that creates a row takes the state from there. Database rows are never deleted, so after a restart the first sync fills it again
 - An htmx toggle answers with a toast swapped into `#toasts` and `HX-Trigger-After-Swap: refresh-jobs`, which refreshes the page
 - Disabled rows get `data-state="off"`, no next run and no Run button; the job page shows a note in place of Run and keeps the command editable
 - All lists every job, Disabled only disabled ones; Failing, Running, OK and Never list enabled jobs only
@@ -354,7 +355,7 @@ This prevents port conflicts and ensures clean restarts.
 The dashboard takes next run times from the scheduler (`NextRunsProvider`, `Scheduler.NextRuns`, read from the cron entries by command and schedule). `schedule.Next(time.Now())` is only the fallback for a job the scheduler does not have: for an `@every` job it gives a full interval from now on each call, so the shown time never gets closer.
 
 ### Crontab Reload and the Dashboard's Job List
-Only the scheduler reads the crontab. `readJobs` parses every schedule (`crontab.ParseSchedule`, never cron's parser directly: it panics on a bare `TZ=UTC`) before `loadFromFileParser` touches the cron entries, so an invalid file changes nothing. `crontab.Parser` drops a traditional line with too few fields without an error, so such a file counts as valid. The dashboard (`JobsProvider`) and manual runs take the jobs from `Scheduler.List`, the last loaded list, and never from the file: a dashboard ahead of the scheduler drops a job together with its disabled state, and the scheduler runs it again. main starts the web server from `Scheduler.OnLoaded`, so its first sync finds the list even with `--web.update-interval=0s`. With `--update` and a missing crontab `OnLoaded` runs too, but `List` is an error until the file is loaded: the dashboard keeps the rows from the database, long removed jobs included, and with a zero interval no later sync replaces them.
+Only the scheduler reads the crontab. `readJobs` parses every schedule (`crontab.ParseSchedule`, never cron's parser directly: it panics on a bare `TZ=UTC`) before `loadFromFileParser` touches the cron entries, so an invalid file changes nothing. `crontab.Parser` drops a traditional line with too few fields without an error, so such a file counts as valid. The dashboard (`JobsProvider`, `Scheduler.List`) and manual runs use the scheduler's last loaded list, never the file: a dashboard ahead of the scheduler misses jobs that still run and lists ones that don't. main starts the web server from `Scheduler.OnLoaded`, so its first sync finds the list even with `--web.update-interval=0s`. With `--update` and a missing crontab `OnLoaded` runs too, but `List` is an error until the file is loaded: the dashboard keeps the rows from the database, long removed jobs included, and with a zero interval no later sync replaces them.
 
 ### Event Processing
 JobEventHandler must be properly wired in main.go for events to flow from scheduler to web UI.
@@ -392,6 +393,7 @@ Times are stored with a numeric offset and no zone name (`_time_format=sqlite` i
 - Without `max_postpone`: job skipped if conditions not met
 - With `max_postpone`: waits up to deadline, checking at `check_interval` (default: 30s)
 - Deadline reached: job executes regardless of conditions
+- A scheduled run checks the disabled state before the wait and again after it, so a job still disabled when the wait ends is skipped
 
 ## Service Architecture Details
 

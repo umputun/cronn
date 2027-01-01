@@ -79,6 +79,11 @@ func validateRequiredFields(cfg *YamlConfig) error {
 				return err
 			}
 		}
+
+		// the interval is used only with max_postpone, where a non-positive one panics in time.NewTicker
+		if c := job.Conditions; c != nil && c.MaxPostpone != nil && c.CheckInterval != nil && *c.CheckInterval <= 0 {
+			return fmt.Errorf("job %d: check_interval must be positive, got %v", i+1, *c.CheckInterval)
+		}
 	}
 
 	return nil

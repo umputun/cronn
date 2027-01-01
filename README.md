@@ -321,7 +321,7 @@ Cronn includes a modern web dashboard for monitoring and managing cron jobs. The
   - A confirmed run opens the job page on that run's output, live while it runs
   - A rejected run (job disabled, already running, invalid date) is reported in the confirmation
 - **Stopping a running job** from its row or from the job page, after a confirmation. The stop reaches the job's whole process group: SIGTERM, then SIGKILL to whatever is left after 5 seconds. A process that moves itself to another process group (`setsid`, GNU `timeout`) gets no SIGTERM or SIGKILL from cronn and can outlive the run; output capture ends without it, and its later writes to the job's output fail. The run is recorded as failed with exit code -1, sends no failure notification and is not replayed by `--resume`. `--web.disable-manual` turns stopping off along with manual runs. On Windows only the job's own shell is killed: processes it started keep running, and output capture ends 5 seconds later even if one of them still holds the job's output
-- **Enable/disable jobs** from the job page without editing config files
+- **Enable/disable jobs** from the job page without editing config files. A disabled job stays disabled when its command is removed from the crontab and added again later
 - **Keyboard shortcuts**: `/` or ⌘K search, `j`/`k` or ↓/↑ move in the list (Home/End to its ends), `j`/`k` on a job page go to the next and previous job, Enter opens, `r` runs, `s` stops a running job, `[`/`]` newer and older run, on a job page `e` focuses the command, `c` copies it and `w` wraps or unwraps the log, ⇧E schedule on or off, Esc back to all jobs, `t` theme; `?` lists them, and the job page buttons show their keys
 - **Persistent job history** stored in a SQLite database that survives restarts
 - **Light and dark themes** (dark by default), switched from the top bar. Opened in [agterm](https://github.com/umputun/agterm), the page takes the colors of the terminal theme instead and has no switch
@@ -720,13 +720,14 @@ Available conditions:
 Postponement options:
 
 - `max_postpone`: Maximum duration to wait for conditions (e.g., "2h", "30m")
-- `check_interval`: How often to check conditions (defaults to 30s)
+- `check_interval`: How often to check conditions (defaults to 30s). With `max_postpone` it has to be positive
 
 When conditions are not met:
 
 - Without `max_postpone`: Job is skipped
 - With `max_postpone`: Job waits up to the specified duration, checking periodically
 - If deadline is reached: Job executes regardless of conditions
+- If the job is disabled in the dashboard when the wait ends: the scheduled run is skipped
 
 Example configurations:
 ```yaml

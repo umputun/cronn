@@ -2,6 +2,8 @@ package web
 
 import (
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -883,6 +885,65 @@ func TestServer_sortJobs_EdgeCases(t *testing.T) {
 		assert.Equal(t, "2", sorted[1].ID)
 		assert.Equal(t, "3", sorted[2].ID)
 	})
+}
+
+func TestServer_DisabledJobRemovedAndRestored(t *testing.T) {
+	const command, line = "echo off", "0 * * * * echo off"
+	id := HashCommand(command)
+	dir := t.TempDir()
+	crontabFile := filepath.Join(dir, "crontab")
+	newServer := func(t *testing.T) *Server {
+		t.Helper()
+		s, err := New(Config{DBPath: filepath.Join(dir, "test.db"), JobsProvider: crontab.New(crontabFile, 0, nil)})
+		require.NoError(t, err)
+		return s
+	}
+	sync := func(t *testing.T, s *Server, content string) {
+		t.Helper()
+		require.NoError(t, os.WriteFile(crontabFile, []byte(content), 0o600))
+		require.NoError(t, s.loadJobsFromCrontab())
+	}
+	toggle := func(t *testing.T, s *Server) {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPost, "/api/jobs/"+id+"/toggle", http.NoBody)
+		req.SetPathValue("id", id)
+		w := httptest.NewRecorder()
+		s.handleToggleJob(w, req)
+		require.Equal(t, http.StatusOK, w.Code)
+	}
+
+	s := newServer(t)
+	sync(t, s, line)
+	toggle(t, s)
+	sync(t, s, "")
+	_, shown := s.jobs[id]
+	assert.False(t, shown, "a removed job leaves the list")
+	assert.True(t, s.IsJobDisabled(id), "the scheduler can load the restored job before the next sync")
+	sync(t, s, line)
+	assert.True(t, s.IsJobDisabled(id))
+	assert.False(t, s.jobs[id].Enabled)
+
+	started := time.Now()
+	s.handleJobEvent(JobEvent{Command: command, Schedule: "0 * * * *", EventType: enums.EventTypeStarted, StartedAt: started})
+	sync(t, s, "")
+	s.handleJobEvent(JobEvent{Command: command, Schedule: "0 * * * *", EventType: enums.EventTypeCompleted, StartedAt: started, FinishedAt: time.Now()})
+	assert.True(t, s.IsJobDisabled(id), "a run that ends after the removal does not enable the job")
+	sync(t, s, "")
+	assert.True(t, s.IsJobDisabled(id))
+
+	require.NoError(t, s.store.Close())
+	s = newServer(t)
+	defer func() { require.NoError(t, s.store.Close()) }()
+	sync(t, s, "")
+	sync(t, s, line)
+	assert.True(t, s.IsJobDisabled(id), "a restart while the job is absent keeps it disabled")
+
+	toggle(t, s)
+	sync(t, s, "")
+	assert.False(t, s.IsJobDisabled(id))
+	sync(t, s, line)
+	assert.False(t, s.IsJobDisabled(id), "a job enabled before its removal comes back enabled")
+	assert.True(t, s.jobs[id].Enabled)
 }
 
 func TestServer_handleJobEventOverlappingRuns(t *testing.T) {

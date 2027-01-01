@@ -45,6 +45,7 @@ type Server struct {
 	templates          map[string]*template.Template
 	jobsMu             sync.RWMutex
 	jobs               map[string]persistence.JobInfo // job id -> job info
+	removedDisabled    map[string]bool                // ids of disabled jobs not in the crontab, guarded by jobsMu
 	active             map[string]map[int64]activeRun // job id -> start (unix micro) -> run in progress, guarded by jobsMu
 	schedule           *scheduleDescriber             // readable schedule text for templates
 	jobsProvider       JobsProvider                   // for loading job specifications
@@ -283,6 +284,7 @@ func New(cfg Config) (*Server, error) {
 	s := &Server{
 		store:              store,
 		jobs:               make(map[string]persistence.JobInfo),
+		removedDisabled:    make(map[string]bool),
 		active:             make(map[string]map[int64]activeRun),
 		schedule:           schedule,
 		jobsProvider:       cfg.JobsProvider,
@@ -728,12 +730,15 @@ func (s *Server) cookiePath() string {
 	return s.baseURL + "/"
 }
 
-// IsJobDisabled returns true if the job with the given ID is disabled
+// IsJobDisabled returns true if the job with the given ID is disabled. A job removed from the crontab keeps its
+// state, since the scheduler can load it again before the jobs are synced.
 func (s *Server) IsJobDisabled(jobID string) bool {
 	s.jobsMu.RLock()
 	defer s.jobsMu.RUnlock()
-	job, exists := s.jobs[jobID]
-	return exists && !job.Enabled
+	if job, exists := s.jobs[jobID]; exists {
+		return !job.Enabled
+	}
+	return s.removedDisabled[jobID]
 }
 
 // helper functions

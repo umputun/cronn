@@ -2612,6 +2612,36 @@ func TestScheduler_disableToggle(t *testing.T) {
 		svc.jobFunc(t.Context(), jobSpec, scheduleMock).Run()
 		assert.Contains(t, wr.String(), "nil-callback-test")
 	})
+
+	for _, tt := range []struct {
+		name      string
+		met       bool
+		reenabled bool
+		want      string
+	}{
+		{name: "disabled during the wait, conditions met", met: true},
+		{name: "disabled during the wait, deadline reached"},
+		{name: "disabled and enabled during the wait", met: true, reenabled: true, want: "ran\n"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			wr, disabled, checks := &safeWriter{}, false, 0
+			svc := Scheduler{
+				NotifyMaxLogLines: 10, Stdout: wr, Resumer: resmr,
+				Repeater: repeater.New(&strategy.Once{}), DeDup: NewDeDup(true),
+				IsJobDisabled: func(string) bool { return disabled },
+				ConditionChecker: &mocks.ConditionCheckerMock{CheckFunc: func(conditions.Config) (bool, string) {
+					checks++
+					disabled = checks == 1 || !tt.reenabled
+					return tt.met && checks > 1, "busy"
+				}},
+			}
+			jobSpec := crontab.JobSpec{Spec: "@startup", Command: "echo ran",
+				Conditions: &conditions.Config{MaxPostpone: new(200 * time.Millisecond), CheckInterval: new(20 * time.Millisecond)}}
+			svc.jobFunc(t.Context(), jobSpec, scheduleMock).Run()
+			assert.Greater(t, checks, 1, "the run waited")
+			assert.Equal(t, tt.want, wr.String())
+		})
+	}
 }
 
 // safeWriter wraps bytes.Buffer with mutex for thread-safe concurrent writes

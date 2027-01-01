@@ -146,11 +146,12 @@ func (s *Server) loadJobsFromCrontab() error {
 				Command:    spec.Command,
 				Schedule:   spec.Spec,
 				LastStatus: enums.JobStatusIdle,
-				Enabled:    true,
+				Enabled:    !s.removedDisabled[id],
 				CreatedAt:  time.Now(),
 				UpdatedAt:  time.Now(),
 				SortIndex:  idx,
 			}
+			delete(s.removedDisabled, id)
 		}
 		s.updateNextRun(&job, scheduled)
 		s.jobs[id] = job
@@ -158,6 +159,9 @@ func (s *Server) loadJobsFromCrontab() error {
 
 	// remove jobs that no longer exist
 	for id := range oldJobs {
+		if !s.jobs[id].Enabled {
+			s.removedDisabled[id] = true
+		}
 		delete(s.jobs, id)
 	}
 	s.jobsMu.Unlock()
@@ -259,8 +263,9 @@ func (s *Server) handleJobEvent(event JobEvent) {
 			LastStatus: enums.JobStatusIdle,
 			CreatedAt:  time.Now(),
 			UpdatedAt:  time.Now(),
-			Enabled:    true,
+			Enabled:    !s.removedDisabled[id],
 		}
+		delete(s.removedDisabled, id)
 		// calculate next run for new job
 		s.updateNextRun(&job, scheduled)
 		if !job.NextRun.IsZero() {

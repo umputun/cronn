@@ -251,7 +251,7 @@ Server **must** call `loadJobsFromDB()` BEFORE `loadJobsFromCrontab()` to preser
 Job events update memory immediately via `JobEventHandler`, but persist only when `persistJobs()` called during crontab sync (not real-time).
 
 ### Database Loading Patterns
-- `migrate()` adds missing columns, then `backfillLastResult` fills `last_exit_code`/`last_duration` of jobs whose code is NULL from their latest retained execution. It runs on every start and never touches a known value, so an interrupted upgrade still recovers
+- `migrate()` adds missing columns, then `dropZoneNames` rewrites times that carry a zone name, then `backfillLastResult`, which reads those times, fills `last_exit_code`/`last_duration` of jobs whose code is NULL from their latest retained execution. It runs on every start and never touches a known value, so an interrupted upgrade still recovers
 - `loadJobsFromDB()` handles empty timestamps gracefully
 - Recalculates NextRun for jobs missing schedule calculations
 - Uses `schedule.Next(time.Now())` to compute next execution

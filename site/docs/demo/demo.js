@@ -4,7 +4,7 @@ const $ = (id) => document.getElementById(id);
 const machineId = [...crypto.getRandomValues(new Uint8Array(4))].map((b) => b.toString(16).padStart(2, "0")).join("");
 const basePath = new URL(`run/${machineId}`, location.href).pathname;
 const cookies = new Map();
-let vm, booting;
+let vm, booting, saving;
 
 setTheme(matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
 cookies.set("theme", document.documentElement.dataset.theme);
@@ -21,7 +21,7 @@ $("start").addEventListener("click", async () => {
   }
 });
 $("save").addEventListener("click", save);
-$("crontab").addEventListener("input", () => { if (vm) $("save").disabled = false; });
+$("crontab").addEventListener("input", () => { if (vm && !saving) $("save").disabled = false; });
 $("crontab").addEventListener("keydown", (e) => {
   if (e.key === "s" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); if (!$("save").disabled) save(); }
 });
@@ -128,14 +128,18 @@ async function untilAnswers() {
 }
 
 async function save() {
+  let text = $("crontab").value;
+  saving = true;
   $("save").disabled = true;
   try {
-    await put(vm, "/srv/crontab.yml", $("crontab").value, "644");
+    await put(vm, "/srv/crontab.yml", text, "644");
   } catch (e) {
     log([`crontab.yml was not saved: ${e.message}`], "bad");
-    $("save").disabled = !vm;
-    return;
+    text = undefined;
   }
+  saving = false;
+  $("save").disabled = !vm || $("crontab").value === text;
+  if (text === undefined) return;
   setTimeout(() => $("dashboard").contentDocument?.body?.dispatchEvent(new Event("refresh-jobs")), 2500);
 }
 

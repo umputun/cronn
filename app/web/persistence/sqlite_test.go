@@ -1195,3 +1195,68 @@ func TestNewSQLiteStore_EmptyPath(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, files)
 }
+
+func TestSQLiteStore_Migration_FailedTimeRewriteRetriedOnNextStart(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "test.db")
+	store, err := NewSQLiteStore(dbPath)
+	require.NoError(t, err)
+	const started = "2026-09-29 16:00:00 +0330 +0330 m=+1.25"
+	_, err = store.db.Exec(`INSERT INTO jobs (id, command, schedule, last_status) VALUES ('job1', 'cmd', '* * * * *', 'failed')`)
+	require.NoError(t, err)
+	_, err = store.db.Exec(`INSERT INTO executions (job_id, started_at, finished_at, status, exit_code)
+		VALUES ('job1', ?, ?, 'failed', 7)`, started, started)
+	require.NoError(t, err)
+	_, err = store.db.Exec(`CREATE TRIGGER fail BEFORE UPDATE ON executions BEGIN SELECT RAISE(ABORT, 'no rewrite'); END`)
+	require.NoError(t, err)
+	require.NoError(t, store.Close())
+
+	store, err = NewSQLiteStore(dbPath)
+	require.NoError(t, err)
+	var stored string
+	require.NoError(t, store.db.Get(&stored, "SELECT CAST(started_at AS TEXT) FROM executions"))
+	assert.Equal(t, started, stored)
+	_, err = store.db.Exec("DROP TRIGGER fail")
+	require.NoError(t, err)
+	require.NoError(t, store.Close())
+
+	store, err = NewSQLiteStore(dbPath)
+	require.NoError(t, err)
+	defer store.Close()
+	runs, err := store.JobRuns("job1", 10)
+	require.NoError(t, err)
+	require.Len(t, runs, 1)
+	assert.Equal(t, time.Date(2026, 9, 29, 12, 30, 0, 0, time.UTC), runs[0].StartedAt.UTC())
+	var exitCode int
+	require.NoError(t, store.db.Get(&exitCode, "SELECT last_exit_code FROM jobs"))
+	assert.Equal(t, 7, exitCode)
+}
+
+func TestNewSQLiteStore_PathStartsWithQuestionMark(t *testing.T) {
+	for _, dbPath := range []string{"?jobs.db", "?a b%20#1?mode=ro"} {
+		t.Run(dbPath, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			db, err := sqlx.Open("sqlite", dbPath)
+			require.NoError(t, err)
+			_, err = db.Exec("CREATE TABLE kept (id INTEGER)")
+			require.NoError(t, err)
+			require.NoError(t, db.Close())
+
+			store, err := NewSQLiteStore(dbPath)
+			require.NoError(t, err)
+			_, err = store.db.Exec("INSERT INTO kept VALUES (1)")
+			require.NoError(t, err)
+			start := time.Date(2026, 9, 29, 16, 0, 0, 0, time.FixedZone("+0330", 3*60*60+30*60))
+			require.NoError(t, store.RecordExecution(request.RecordExecution{JobID: "job1", StartedAt: start, FinishedAt: start,
+				Status: enums.JobStatusSuccess}))
+			runs, err := store.JobRuns("job1", 10)
+			require.NoError(t, err)
+			assert.Len(t, runs, 1)
+			require.NoError(t, store.Close())
+
+			files, err := os.ReadDir(".")
+			require.NoError(t, err)
+			require.Len(t, files, 1)
+			assert.Equal(t, dbPath, files[0].Name())
+		})
+	}
+}

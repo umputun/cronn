@@ -5,13 +5,14 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
 
+	log "github.com/go-pkgz/lgr"
 	"github.com/jmoiron/sqlx"
-	"modernc.org/sqlite"
-	sqlite3 "modernc.org/sqlite/lib"
+	_ "modernc.org/sqlite" // sqlite driver
 
 	"github.com/umputun/cronn/app/service/request"
 	"github.com/umputun/cronn/app/web/enums"
@@ -72,8 +73,8 @@ func NewSQLiteStore(dbPath string) (*SQLiteStore, error) {
 	// by default the driver writes time.Time.String(), which ends with the zone name. Go cannot parse names
 	// like +0330 back, so times are stored with the numeric offset only
 	dsn := dbPath
-	if dsn == "" {
-		dsn = "file:" // the driver reads parameters only after a non-empty name
+	if dsn == "" || strings.HasPrefix(dsn, "?") {
+		dsn = "file:" + url.PathEscape(dsn) // the driver reads parameters only after a non-empty name
 	}
 	sep := "?"
 	if strings.Contains(dsn, "?") {
@@ -188,10 +189,17 @@ func (s *SQLiteStore) migrate(ctx context.Context) error {
 			return fmt.Errorf("failed to add %s.%s column: %w", c.table, c.column, err)
 		}
 	}
-	if err := s.dropZoneNames(ctx); err != nil {
-		return err
+	rewriteErr := s.dropZoneNames(ctx)
+	if rewriteErr != nil {
+		log.Printf("[WARN] %v", rewriteErr) // jobs run without it, and the next start tries again
 	}
-	return s.backfillLastResult(ctx)
+	if err := s.backfillLastResult(ctx); err != nil {
+		if rewriteErr == nil {
+			return err
+		}
+		log.Printf("[WARN] %v", err) // it reads the times that were not rewritten
+	}
+	return nil
 }
 
 // dropZoneNames rewrites times stored as time.Time.String(), "2026-09-29 16:00:00.5 +0330 +0330 m=+1.25", to the format
@@ -219,11 +227,7 @@ func (s *SQLiteStore) dropZoneNames(ctx context.Context) error {
 			query := fmt.Sprintf(`UPDATE %[1]s
 				SET %[2]s = substr(%[2]s, 1, 10 + %[3]s) || substr(%[2]s, 12 + %[3]s, 3) || ':' || substr(%[2]s, 15 + %[3]s, 2)
 				WHERE %[4]s`, table, col, sp, old)
-			_, err = s.db.ExecContext(ctx, query)
-			if sqliteErr, ok := errors.AsType[*sqlite.Error](err); ok && sqliteErr.Code()&0xff == sqlite3.SQLITE_READONLY {
-				return nil // a read-only database stays as it is, and rows with a zone name Go can parse are still readable
-			}
-			if err != nil {
+			if _, err = s.db.ExecContext(ctx, query); err != nil {
 				return fmt.Errorf("failed to rewrite times in %s.%s: %w", table, col, err)
 			}
 		}

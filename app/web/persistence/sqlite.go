@@ -10,7 +10,8 @@ import (
 	"time"
 
 	"github.com/jmoiron/sqlx"
-	_ "modernc.org/sqlite" // sqlite driver
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 
 	"github.com/umputun/cronn/app/service/request"
 	"github.com/umputun/cronn/app/web/enums"
@@ -218,7 +219,11 @@ func (s *SQLiteStore) dropZoneNames(ctx context.Context) error {
 			query := fmt.Sprintf(`UPDATE %[1]s
 				SET %[2]s = substr(%[2]s, 1, 10 + %[3]s) || substr(%[2]s, 12 + %[3]s, 3) || ':' || substr(%[2]s, 15 + %[3]s, 2)
 				WHERE %[4]s`, table, col, sp, old)
-			if _, err := s.db.ExecContext(ctx, query); err != nil {
+			_, err = s.db.ExecContext(ctx, query)
+			if sqliteErr, ok := errors.AsType[*sqlite.Error](err); ok && sqliteErr.Code()&0xff == sqlite3.SQLITE_READONLY {
+				return nil // a read-only database stays as it is, and rows with a zone name Go can parse are still readable
+			}
+			if err != nil {
 				return fmt.Errorf("failed to rewrite times in %s.%s: %w", table, col, err)
 			}
 		}

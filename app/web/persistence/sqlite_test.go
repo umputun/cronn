@@ -1157,19 +1157,25 @@ func TestSQLiteStore_Migration_RewritesTimesWithZoneNames(t *testing.T) {
 }
 
 func TestNewSQLiteStore_ReadOnlyDatabase(t *testing.T) {
-	dbPath := filepath.Join(t.TempDir(), "test.db")
-	store, err := NewSQLiteStore(dbPath)
-	require.NoError(t, err)
-	require.NoError(t, store.RecordExecution(request.RecordExecution{JobID: "job1", StartedAt: time.Now(), FinishedAt: time.Now(),
-		Status: enums.JobStatusSuccess}))
-	require.NoError(t, store.Close())
+	for _, started := range []string{"2026-09-29 16:00:00+02:00", "2026-09-29 16:00:00 +0200 CEST m=+1.25"} {
+		t.Run(started, func(t *testing.T) {
+			dbPath := filepath.Join(t.TempDir(), "test.db")
+			store, err := NewSQLiteStore(dbPath)
+			require.NoError(t, err)
+			_, err = store.db.Exec(`INSERT INTO executions (job_id, started_at, finished_at, status, exit_code)
+				VALUES ('job1', ?, ?, 'success', 0)`, started, started)
+			require.NoError(t, err)
+			require.NoError(t, store.Close())
 
-	store, err = NewSQLiteStore("file:" + dbPath + "?mode=ro")
-	require.NoError(t, err)
-	defer store.Close()
-	runs, err := store.JobRuns("job1", 10)
-	require.NoError(t, err)
-	assert.Len(t, runs, 1)
+			store, err = NewSQLiteStore("file:" + dbPath + "?mode=ro")
+			require.NoError(t, err)
+			defer store.Close()
+			runs, err := store.JobRuns("job1", 10)
+			require.NoError(t, err)
+			require.Len(t, runs, 1)
+			assert.Equal(t, time.Date(2026, 9, 29, 14, 0, 0, 0, time.UTC), runs[0].StartedAt.UTC())
+		})
+	}
 }
 
 func TestNewSQLiteStore_EmptyPath(t *testing.T) {

@@ -140,7 +140,8 @@ func TestScheduler_DoIntegration(t *testing.T) {
 		Repeater:       rep,
 		Stdout:         out,
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	// a timeout of exactly one minute can cancel the every-minute job when the test starts at the turn of a minute
+	ctx, cancel := context.WithTimeout(context.Background(), 65*time.Second)
 	defer cancel()
 
 	svc.Do(ctx)

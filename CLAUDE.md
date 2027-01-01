@@ -158,6 +158,7 @@ manualJobChan <- jobID
 ### Toggle Mechanism
 - The job page's schedule switch (`POST /api/jobs/{id}/toggle`, or Shift+E) flips `job.Enabled` in memory
 - State persisted immediately via `persistJobs()` after toggle
+- A disabled job removed from the crontab leaves `s.jobs`, and its id goes to `s.removedDisabled`. `IsJobDisabled` reads both, since the scheduler loads a restored job before the next sync, and code that creates a row takes the state from there. Database rows are never deleted, so after a restart the first sync fills it again
 - An htmx toggle answers with a toast swapped into `#toasts` and `HX-Trigger-After-Swap: refresh-jobs`, which refreshes the page
 - Disabled rows get `data-state="off"`, no next run and no Run button; the job page shows a note in place of Run and keeps the command editable
 - All lists every job, Disabled only disabled ones; Failing, Running, OK and Never list enabled jobs only

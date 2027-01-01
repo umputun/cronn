@@ -138,6 +138,45 @@ func TestReload_InvalidCrontabKeepsJobs(t *testing.T) {
 	}, 10*time.Second, 500*time.Millisecond, "a valid file is picked up again")
 }
 
+func TestReload_RestoredJobStaysDisabled(t *testing.T) {
+	dir := t.TempDir()
+	beats, crontabFile := filepath.Join(dir, "beats"), filepath.Join(dir, "crontab.yml")
+	other := `  - {spec: "@yearly", command: "echo other", name: "Other"}` + "\n"
+	heartbeat := `  - {spec: "@every 1s", command: "echo beat >> ` + beats + `", name: "Heartbeat"}` + "\n"
+	write := func(jobs string) {
+		require.NoError(t, os.WriteFile(crontabFile+".new", []byte("jobs:\n"+jobs), 0o600))
+		require.NoError(t, os.Rename(crontabFile+".new", crontabFile))
+	}
+	write(other + heartbeat)
+	startReloadServer(t, crontabFile, "--update", "--update-interval=1s")
+	page := newPageSized(t, 1440, 900)
+	openReloadDashboard(t, page)
+	rowsBecome := func(names ...string) {
+		t.Helper()
+		require.NoError(t, playwright.NewPlaywrightAssertions(15000).Locator(page.Locator(".it .nm")).ToHaveText(names))
+	}
+	require.Eventually(t, func() bool { _, err := os.Stat(beats); return err == nil }, 10*time.Second, 100*time.Millisecond)
+
+	resp, err := http.Post(reloadBaseURL+"/api/jobs/"+jobID(t, page, "Heartbeat")+"/toggle", "", nil) //nolint:noctx // test request
+	require.NoError(t, err)
+	require.NoError(t, resp.Body.Close())
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+	write(other)
+	rowsBecome("Other")
+	before, err := os.ReadFile(beats) // #nosec G304 - test file
+	require.NoError(t, err)
+
+	write(other + heartbeat)
+	rowsBecome("Other", "Heartbeat")
+	time.Sleep(3 * time.Second)
+	after, err := os.ReadFile(beats) // #nosec G304 - test file
+	require.NoError(t, err)
+	assert.Equal(t, string(before), string(after), "the restored job does not run")
+	state, err := row(page, "Heartbeat").GetAttribute("data-state")
+	require.NoError(t, err)
+	assert.Equal(t, "off", state)
+}
+
 func TestReload_EditNotLoadedKeepsDisabledJobOff(t *testing.T) {
 	for name, updateArgs := range map[string][]string{
 		"without update":               nil,

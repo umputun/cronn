@@ -34,6 +34,9 @@ func TestParse(t *testing.T) {
 		// nested quotes leave a quote open, the comment is still stripped
 		{`@every 1h echo "$(echo "it's ok")" # note`, JobSpec{Spec: "@every 1h", Command: `echo "$(echo "it's ok")"`}, false},
 		{`@every 1h echo $'it\'s' # note`, JobSpec{Spec: "@every 1h", Command: `echo $'it\'s'`}, false},
+		// an apostrophe in the comment doesn't close the nested quote
+		{`@every 1h echo "$(echo "it's ok")" # don't remove`, JobSpec{Spec: "@every 1h", Command: `echo "$(echo "it's ok")"`}, false},
+		{`@every 1h echo $'it\'s' # don't remove`, JobSpec{Spec: "@every 1h", Command: `echo $'it\'s'`}, false},
 	}
 
 	for _, tt := range tbl {

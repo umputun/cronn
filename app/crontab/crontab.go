@@ -292,9 +292,17 @@ func Parse(line string) (result JobSpec, err error) {
 	return JobSpec{Spec: strings.Join(elems[:5], " "), Command: strings.Join(elems[5:], " ")}, nil
 }
 
+// reNestedQuotes matches a nested construct, i.e. $(, ${, $' or a backtick, followed by a quote
+var reNestedQuotes = regexp.MustCompile("(\\$[({']|`).*[\"']")
+
 // stripComment removes an inline comment, i.e. " #" and everything after it.
-// A # inside quotes is part of the command, as in sh.
+// Only a # inside simple single or double quotes is kept as part of the command.
 func stripComment(line string) string {
+	// quotes nested in $(...), ${...}, `...` or $'...' are not tracked, cut at the first " #"
+	if first, _, _ := strings.Cut(line, " #"); reNestedQuotes.MatchString(first) {
+		return first
+	}
+
 	var quote byte // the open quote, zero outside of quotes
 	for i := 0; i < len(line); i++ {
 		switch c := line[i]; {
@@ -311,7 +319,7 @@ func stripComment(line string) string {
 		}
 	}
 	if quote != 0 {
-		// quoting too complex for this scan, e.g. nested in $(...), cut at the first " #"
+		// a quote is left open, cut at the first " #"
 		line, _, _ = strings.Cut(line, " #")
 	}
 	return line

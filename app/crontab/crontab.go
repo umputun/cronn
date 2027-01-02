@@ -310,5 +310,9 @@ func stripComment(line string) string {
 			return line[:i-1]
 		}
 	}
+	if quote != 0 {
+		// quoting too complex for this scan, e.g. nested in $(...), cut at the first " #"
+		line, _, _ = strings.Cut(line, " #")
+	}
 	return line
 }

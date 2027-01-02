@@ -31,6 +31,9 @@ func TestParse(t *testing.T) {
 		{`* * * * * echo 'build #5 done' # bar`, JobSpec{Spec: "* * * * *", Command: `echo 'build #5 done'`}, false},
 		{`* * * * * echo "it's \" #5" # bar`, JobSpec{Spec: "* * * * *", Command: `echo "it's \" #5"`}, false},
 		{`* * * * * echo it\'s # bar`, JobSpec{Spec: "* * * * *", Command: `echo it\'s`}, false},
+		// nested quotes leave a quote open, the comment is still stripped
+		{`@every 1h echo "$(echo "it's ok")" # note`, JobSpec{Spec: "@every 1h", Command: `echo "$(echo "it's ok")"`}, false},
+		{`@every 1h echo $'it\'s' # note`, JobSpec{Spec: "@every 1h", Command: `echo $'it\'s'`}, false},
 	}
 
 	for _, tt := range tbl {

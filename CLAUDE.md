@@ -270,7 +270,7 @@ Job events update memory immediately via `JobEventHandler`, but persist only whe
 
 ### Parser Features
 - Auto-detects format by file extension (.yml/.yaml vs others)
-- Inline comment support in crontab lines
+- Inline comments in crontab lines are cut at the first ` #` outside simple quotes (`stripComment`). A job's id is a hash of its command, so a change here must keep the exact command of every line that works: another cut makes a new job, and a disabled one comes back enabled. Full shell quoting is out of scope on purpose: with quotes nested in `$(...)`, `${...}`, backticks or `$'...'`, the line is cut at the first ` #`
 - Per-job repeater configuration overrides global settings
 - Conditional execution via `conditions` field (YAML only)
 - Empty file handling: empty files, whitespace-only files, and `jobs: []` return empty list without error (enables zero-jobs update mode)

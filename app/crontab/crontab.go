@@ -263,10 +263,7 @@ func Parse(line string) (result JobSpec, err error) {
 		return JobSpec{}, errors.New("comment line " + line)
 	}
 
-	// strip inline comments (# and everything after)
-	if idx := strings.Index(line, " #"); idx != -1 {
-		line = line[:idx]
-	}
+	line = stripComment(line)
 
 	reWhtSpaces := regexp.MustCompile(`[\s\p{Zs}]{2,}`)
 	l := strings.TrimSpace(line)
@@ -293,4 +290,25 @@ func Parse(line string) (result JobSpec, err error) {
 	}
 	// * * * * *
 	return JobSpec{Spec: strings.Join(elems[:5], " "), Command: strings.Join(elems[5:], " ")}, nil
+}
+
+// stripComment removes an inline comment, i.e. " #" and everything after it.
+// A # inside quotes is part of the command, as in sh.
+func stripComment(line string) string {
+	var quote byte // the open quote, zero outside of quotes
+	for i := 0; i < len(line); i++ {
+		switch c := line[i]; {
+		case c == '\\' && quote != '\'':
+			i++ // skip the escaped character
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			}
+		case c == '"' || c == '\'':
+			quote = c
+		case c == '#' && i > 0 && line[i-1] == ' ':
+			return line[:i-1]
+		}
+	}
+	return line
 }

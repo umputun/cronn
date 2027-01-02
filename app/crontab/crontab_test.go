@@ -31,12 +31,18 @@ func TestParse(t *testing.T) {
 		{`* * * * * echo 'build #5 done' # bar`, JobSpec{Spec: "* * * * *", Command: `echo 'build #5 done'`}, false},
 		{`* * * * * echo "it's \" #5" # bar`, JobSpec{Spec: "* * * * *", Command: `echo "it's \" #5"`}, false},
 		{`* * * * * echo it\'s # bar`, JobSpec{Spec: "* * * * *", Command: `echo it\'s`}, false},
-		// nested quotes leave a quote open, the comment is still stripped
 		{`@every 1h echo "$(echo "it's ok")" # note`, JobSpec{Spec: "@every 1h", Command: `echo "$(echo "it's ok")"`}, false},
 		{`@every 1h echo $'it\'s' # note`, JobSpec{Spec: "@every 1h", Command: `echo $'it\'s'`}, false},
 		// an apostrophe in the comment doesn't close the nested quote
 		{`@every 1h echo "$(echo "it's ok")" # don't remove`, JobSpec{Spec: "@every 1h", Command: `echo "$(echo "it's ok")"`}, false},
 		{`@every 1h echo $'it\'s' # don't remove`, JobSpec{Spec: "@every 1h", Command: `echo $'it\'s'`}, false},
+		// quotes in shell comments could change the job id
+		{"@daily backup.sh\t# workaround for \"Error #1045\"", JobSpec{Spec: "@daily", Command: `backup.sh # workaround for "Error`}, false},
+		{"@daily echo \"build #5\"\t# note", JobSpec{Spec: "@daily", Command: `echo "build #5" # note`}, false},
+		{`@daily echo ok;# today's run # don't remove`, JobSpec{Spec: "@daily", Command: `echo ok;# today's run`}, false},
+		{`@daily grep -E ERROR\|#1045 "build #5.log"`, JobSpec{Spec: "@daily", Command: `grep -E ERROR\|#1045 "build #5.log"`}, false},
+		// an apostrophe in a template could make the scanner keep the comment
+		{`@daily echo "{{printf "it's %s" .YYYY}}" # note`, JobSpec{Spec: "@daily", Command: `echo "{{printf "it's %s" .YYYY}}"`}, false},
 	}
 
 	for _, tt := range tbl {

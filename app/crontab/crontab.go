@@ -316,6 +316,11 @@ func stripComment(line string) string {
 			quote = c
 		case c == '#' && i > 0 && line[i-1] == ' ':
 			return line[:i-1]
+		case strings.IndexByte("\t;&|()", c) >= 0 && strings.HasPrefix(line[i+1:], "#"):
+			// sh starts a comment here too, so quotes after it mean nothing.
+			// the cut stays at the next " #", as another one would change the job id
+			rest, _, _ := strings.Cut(line[i:], " #")
+			return line[:i] + rest
 		}
 	}
 	if quote != 0 {
